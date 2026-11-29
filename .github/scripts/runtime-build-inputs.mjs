@@ -389,14 +389,13 @@ export function hasRuntimeBuildInputs(runtime, [before, after]) {
   return before?.consumers.has(runtime) && after?.consumers.has(runtime);
 }
 
-export function catalogAffectsRuntime(runtime, before, after) {
+export function catalogAffectsRuntime(runtime, before, after, release) {
   if (!before.catalog || !after.catalog) return true;
   if (isDeepStrictEqual(before.catalog, after.catalog)) return false;
   if ([before, after].some(({catalog}) => Object.keys(catalog).some(key => !sections.includes(key)))) return true;
-  const old = before.consumers.get(runtime);
-  const current = after.consumers.get(runtime);
-  if ([old, current].some(input => input.unknownCatalog || input.unknownProjects)) return true;
-  for (const key of new Set([...old.aliases, ...current.aliases])) {
+  const consumers = [before, after, release].map(snapshot => snapshot?.consumers.get(runtime)).filter(Boolean);
+  if (consumers.some(input => input.unknownCatalog || input.unknownProjects)) return true;
+  for (const key of new Set(consumers.flatMap(({aliases}) => [...aliases]))) {
     if (!isDeepStrictEqual(before.entries.get(key), after.entries.get(key))) return true;
   }
   return false;
