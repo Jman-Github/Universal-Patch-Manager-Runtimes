@@ -2,6 +2,19 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+# [1.1.0](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.0.4...shared-support-v1.1.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **runtimes:** bump ARSCLib to latest ([d4b88f5](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/d4b88f507c41f3f7b3de20f2528aaa67b8945364))
+* **runtimes:** update Morphe Patcher and glibc ([1e76edf](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/1e76edfa5f364fc94544a5b65d1618c1fc9eabb8))
+
+
+### Features
+
+* **runtimes:** add build targets, OBB access, and UTF-8 paths ([e7d6f02](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/e7d6f02b5b5f8766bb0f7b4055febf8f98e41985))
+
 ## [1.0.4](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.0.3...shared-support-v1.0.4) (2026-11-21)
 
 
