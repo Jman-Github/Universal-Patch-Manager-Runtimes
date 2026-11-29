@@ -31,6 +31,20 @@ object SplitApkPreparer {
     )
     private val DENSITY_QUALIFIERS = DENSITY_DPI_VALUES.keys
 
+    /**
+     * The OBB files of [archive] extracted to [directory], or none when they cannot be extracted.
+     * Few patches read them, and runs went without them before they were passed, so a full cache
+     * or an archive the merger cannot read costs those patches the files rather than the whole run.
+     */
+    fun extractObbFiles(archive: File, directory: File, logger: Logger): Map<String, File> = try {
+        app.morphe.patcher.apk.ApkMerger().extractObbFiles(archive, directory)
+    } catch (error: Exception) {
+        if (error is kotlin.coroutines.cancellation.CancellationException) throw error
+        logger.warn("Patching without the OBB files of ${archive.name}: ${error.message ?: error.javaClass.simpleName}")
+        directory.deleteRecursively()
+        emptyMap()
+    }
+
     fun isSplitArchive(file: File?): Boolean {
         if (file == null || !file.exists()) return false
         val extension = file.extension.lowercase(Locale.ROOT)
@@ -155,7 +169,8 @@ object SplitApkPreparer {
             onProgress?.invoke("Finalizing merged APK")
             coroutineContext.ensureActive()
             val finalApk = requireNotNull(mergedApk)
-            persistMergedIfDownloaded(source, finalApk, logger)
+            val obbFiles = extractObbFiles(source, workingDir.resolve("obb"), logger)
+            if (obbFiles.isEmpty()) persistMergedIfDownloaded(source, finalApk, logger)
 
             logger.info(
                 "Split APK merged to ${finalApk.absolutePath} " +
@@ -163,7 +178,8 @@ object SplitApkPreparer {
             )
             PreparationResult(
                 file = finalApk,
-                merged = true
+                merged = true,
+                obbFiles = obbFiles
             ) {
                 workingDir.deleteRecursively()
             }
@@ -672,6 +688,7 @@ object SplitApkPreparer {
     data class PreparationResult(
         val file: File,
         val merged: Boolean,
+        val obbFiles: Map<String, File> = emptyMap(),
         val cleanup: () -> Unit = {}
     )
 

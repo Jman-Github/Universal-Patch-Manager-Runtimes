@@ -43,6 +43,7 @@ class MorpheSession(
     private val bytecodeMode: BytecodeMode = BytecodeMode.STRIP_FAST,
     private val logger: Logger,
     private val input: File,
+    private val obbFiles: Map<String, File> = emptyMap(),
     private val onEvent: (ProgressEvent) -> Unit,
     private val checkCancelled: () -> Unit = {},
     private val continueOnPatchError: Boolean = false,
@@ -57,6 +58,7 @@ class MorpheSession(
     private fun createPatcher() = Patcher(
         PatcherConfig(
             apkFile = input,
+            obbFiles = obbFiles,
             temporaryFilesPath = tempDir,
             useBytecodeMode = bytecodeMode,
             fileWorkspacePath = fileWorkspace,

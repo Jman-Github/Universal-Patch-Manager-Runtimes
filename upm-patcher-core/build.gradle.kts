@@ -17,6 +17,7 @@ kotlin {
         kotlin.srcDir("../shared/merger-arsclib/src/main/java")
         kotlin.include(
             "app/universal/patch/manager/morphe/runtime/MorpheRuntimeEntry.kt",
+            "app/universal/patch/manager/morphe/runtime/ApkFormFactor.kt",
             "app/universal/patch/manager/morphe/runtime/MorpheRuntimeCallback.kt",
             "app/universal/patch/manager/patcher/morphe/MorpheSession.kt",
             "app/universal/patch/manager/patcher/morphe/MorphePatchBundleLoader.kt",

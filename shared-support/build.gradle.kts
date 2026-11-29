@@ -73,7 +73,11 @@ val ndkStripTool = androidComponents.sdkComponents.ndkDirectory.map { ndk ->
 
 val prepareGlibcTasks = embeddedJvms.mapValues { (targetAbi, build) ->
     tasks.register<PrepareGlibcTask>("prepareGlibc${abiTaskName(targetAbi)}") {
-        packages.set(build.glibcUrls)
+        packages.set(build.glibcUrls + mapOf(
+            "https://github.com/MorpheApp/morphe-jvm/releases/download/$glibcRelease/glibc-2.44-0-locales.tar.xz" to
+                "f06cefef77dd85daafe300d0ed36051393311b9810afe0e6d9a4b21750081774"
+        ))
+        localeFiles.set(listOf("C.UTF-8/LC_CTYPE"))
         libraryDirectory.set("data/data/com.termux/files/usr/glibc/lib")
         libraries.set(listOf("libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1",
             "libz.so.1", "libgcc_s.so.1", "libstdc++.so.6"))

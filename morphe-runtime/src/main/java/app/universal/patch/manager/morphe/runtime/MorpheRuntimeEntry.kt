@@ -46,6 +46,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 object MorpheRuntimeEntry {
+    @JvmStatic
+    fun apkFormFactor(path: String): String = ApkFormFactor.of(File(path)).name
+
+    @JvmStatic
+    fun dexMetadata(path: String, sdk: Int): ByteArray? =
+        app.morphe.patcher.profile.DexMetadata.of(File(path), sdk)
+
     // Code adapted from Morphe, see third-party/NOTICE for more information.
     // https://github.com/MorpheApp/morphe-manager/pull/1212
     @JvmStatic
@@ -253,6 +260,8 @@ object MorpheRuntimeEntry {
                         )
                     }
                 )
+                val originalSplit = params["originalSplitArchive"] as? String
+                var obbDirectory: File? = null
                 var preparation: SplitApkPreparer.PreparationResult? = null
                 if (SplitApkPreparer.isSplitArchive(input)) {
                     preparation = runStep(StepId.PrepareSplitApk, ::onEvent, ::throwIfCancelled) {
@@ -271,34 +280,43 @@ object MorpheRuntimeEntry {
                             logger
                         )
 
-                    val selectedPatches = activeConfigs.flatMap { config ->
-                        val patches = (allPatches[config.bundlePath] ?: return@flatMap emptyList())
-                            .filter { it.name in config.patches }
-                            .associateBy { it.name }
+                        // A downloader can provide the actual APK after patch selection. Apply the same
+                        // narrowing as the manager before resolving either unique or duplicate patch names.
+                        val declaredForms = allPatches.values.asSequence().flatten()
+                            .flatMap { it.compatibility.orEmpty().asSequence() }
+                            .filter { it.packageName == packageName }.mapNotNull { it.formFactor }.toSet()
+                        val factor = if (declaredForms.size > 1) runCatching { ApkFormFactor.of(input) }.getOrNull() else null
+                        val selectedPatches = activeConfigs.flatMap { config ->
+                            val patches = allPatches[config.bundlePath].orEmpty().filter { patch ->
+                                patch.name in config.patches && (factor == null || patch.compatibility?.any { target ->
+                                    (target.packageName == null || target.packageName == packageName) &&
+                                        (target.formFactor == null || target.formFactor == factor)
+                                } != false)
+                            }.associateBy { it.name }
 
-                        val filteredOptions = config.options
-                            .filterKeys { key -> key is String && key in patches }
-                            .mapKeys { (key, _) -> key as String }
-                            .mapValues { (_, value) -> value as? Map<*, *> ?: emptyMap<Any, Any?>() }
+                            val filteredOptions = config.options
+                                .filterKeys { key -> key is String && key in patches }
+                                .mapKeys { (key, _) -> key as String }
+                                .mapValues { (_, value) -> value as? Map<*, *> ?: emptyMap<Any, Any?>() }
 
-                        filteredOptions.forEach { (patchName, opts) ->
-                            val patchOptions = patches[patchName]?.options
-                                ?: throw Exception("Patch with name $patchName does not exist.")
+                            filteredOptions.forEach { (patchName, opts) ->
+                                val patchOptions = patches[patchName]?.options
+                                    ?: throw Exception("Patch with name $patchName does not exist.")
 
-                            opts.forEach { (key, value) ->
-                                val keyString = key as? String ?: return@forEach
-                                patchOptions[keyString] = value
+                                opts.forEach { (key, value) ->
+                                    val keyString = key as? String ?: return@forEach
+                                    patchOptions[keyString] = value
+                                }
                             }
+
+                            patches.values
                         }
 
-                        patches.values
-                    }
-
-                    if (activeConfigs.isNotEmpty() && selectedPatches.isEmpty()) {
-                        throw IllegalArgumentException(
-                            "Selected patches are unavailable. Re-open patch selection and select patches again."
-                        )
-                    }
+                        if (activeConfigs.isNotEmpty() && selectedPatches.isEmpty()) {
+                            throw IllegalArgumentException(
+                                "Selected patches are unavailable. Re-open patch selection and select patches again."
+                            )
+                        }
 
                         selectedPatches
                     }.getOrThrow().also { cachedSelectedPatches = it }
@@ -316,6 +334,11 @@ object MorpheRuntimeEntry {
                         .toList()
                     val session = runStep(StepId.ReadAPK, ::onEvent, ::throwIfCancelled) {
                         val preparedInput = preparation ?: prepareInput().also { preparation = it }
+                        val obbFiles = if (originalSplit == null) preparedInput.obbFiles else {
+                            val directory = java.nio.file.Files.createTempDirectory(File(cacheDir).toPath(), "obb-").toFile()
+                            obbDirectory = directory
+                            SplitApkPreparer.extractObbFiles(File(originalSplit), directory, logger)
+                        }
                         val selectedAaptPath = aaptPath
                         val frameworkCacheDir = FrameworkCacheResolver.resolve(
                             baseFrameworkDir = frameworkDir,
@@ -331,6 +354,7 @@ object MorpheRuntimeEntry {
                             bytecodeMode = bytecodeMode,
                             logger = logger,
                             input = preparedInput.file,
+                            obbFiles = obbFiles,
                             onEvent = ::onEvent,
                             checkCancelled = ::throwIfCancelled,
                             continueOnPatchError = continueOnPatchError,
@@ -350,6 +374,7 @@ object MorpheRuntimeEntry {
                         )
                     }
                 } finally {
+                    obbDirectory?.deleteRecursively()
                     preparation?.cleanup()
                 }
                 } finally {
@@ -408,6 +433,7 @@ object MorpheRuntimeEntry {
 
             linkedMapOf(
                 "packageName" to compatibility.packageName,
+                "formFactor" to compatibility.formFactor?.name,
                 "versions" to versions,
                 "experimentalVersions" to experimentalVersions,
                 "versionCodes" to versionCodes
