@@ -2,6 +2,14 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.0.11](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/reseam-v1.0.10...reseam-v1.0.11) (2026-11-29)
+
+
+### Bug Fixes
+
+* **reseam:** bump SDK to 1.1.0 ([45d394c](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/45d394ce9764e2cb69d6be42aab280a4f461a5b5))
+* **reseam:** bump SDK to 1.2.1 ([411c63a](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/411c63a7d1f500dcc796076a43606e2d1a00f083))
+
 ## [1.0.10](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/reseam-v1.0.9...reseam-v1.0.10) (2026-11-20)
 
 
