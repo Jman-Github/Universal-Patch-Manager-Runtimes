@@ -2,6 +2,13 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.1.1](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.0...shared-support-v1.1.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **runtimes:** bump ARSCLib to latest ([f7b2f5d](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/f7b2f5dac800430dbbe1c54f1467cb32424d3d26))
+
 # [1.1.0](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.0.4...shared-support-v1.1.0) (2026-11-29)
 
 
