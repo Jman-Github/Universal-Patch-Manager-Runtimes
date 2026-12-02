@@ -2,6 +2,14 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.1.1](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/morphe-v1.1.0...morphe-v1.1.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **morphe:** bump Morphe Patcher to 2.7.0 ([b2d8477](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/b2d84775654eed66e23221651eb6b1634f77cdd7))
+* **runtimes:** bump ARSCLib to latest ([f7b2f5d](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/f7b2f5dac800430dbbe1c54f1467cb32424d3d26))
+
 # [1.1.0](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/morphe-v1.0.6...morphe-v1.1.0) (2026-11-29)
 
 
