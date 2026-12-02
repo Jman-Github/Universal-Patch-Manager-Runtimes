@@ -2,6 +2,13 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.0.5](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/revanced-v22-v1.0.4...revanced-v22-v1.0.5) (2026-12-02)
+
+
+### Bug Fixes
+
+* **runtimes:** bump ARSCLib to latest ([f7b2f5d](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/f7b2f5dac800430dbbe1c54f1467cb32424d3d26))
+
 ## [1.0.4](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/revanced-v22-v1.0.3...revanced-v22-v1.0.4) (2026-11-29)
 
 
