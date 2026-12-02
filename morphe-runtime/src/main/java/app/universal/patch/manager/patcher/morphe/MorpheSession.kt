@@ -3,7 +3,6 @@ package app.universal.patch.manager.patcher.morphe
 import app.universal.patch.manager.patcher.runtime.RuntimeDevice
 import app.morphe.patcher.Patcher
 import app.morphe.patcher.PatcherConfig
-import app.morphe.patcher.dex.BytecodeMode
 import app.morphe.patcher.patch.Patch
 import app.morphe.patcher.patch.PatchResult
 import app.universal.patch.manager.patcher.ProgressEvent
@@ -40,7 +39,7 @@ class MorpheSession(
     cacheDir: String,
     frameworkDir: String,
     aaptPath: String,
-    private val bytecodeMode: BytecodeMode = BytecodeMode.STRIP_FAST,
+    private val dexCompileProgressTitle: String,
     private val logger: Logger,
     private val input: File,
     private val obbFiles: Map<String, File> = emptyMap(),
@@ -60,7 +59,6 @@ class MorpheSession(
             apkFile = input,
             obbFiles = obbFiles,
             temporaryFilesPath = tempDir,
-            useBytecodeMode = bytecodeMode,
             fileWorkspacePath = fileWorkspace,
         )
     )
@@ -391,7 +389,7 @@ class MorpheSession(
                 validateMissingResourceReferences()
                 checkCancelled()
                 emitWriteApkProgress("Applying patched changes")
-                emitWriteApkProgress(writeApkDexGroupTitle())
+                emitWriteApkProgress(dexCompileProgressTitle)
                 val patched = tempDir.resolve("patched.apk")
                 // Code adapted from Morphe, see third-party/NOTICE for more information.
                 // https://github.com/MorpheApp/morphe-manager/pull/1345
@@ -445,18 +443,13 @@ class MorpheSession(
         includeStripNativeLibs: Boolean = false
     ): List<String> = buildList {
         add("Applying patched changes")
-        add(writeApkDexGroupTitle())
+        add(dexCompileProgressTitle)
         add("Compiling modified resources")
         add("Writing output APK")
         add("Finalizing output")
         if (includeStripNativeLibs) {
             add("Stripping native libraries")
         }
-    }
-
-    private fun writeApkDexGroupTitle(): String = when (bytecodeMode) {
-        BytecodeMode.STRIP_SAFE -> "Compiling DEX files: SAFE"
-        else -> "Compiling DEX files: FAST"
     }
 
     private fun ensureMissingDrawables() {

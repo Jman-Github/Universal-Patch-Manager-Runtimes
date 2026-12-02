@@ -1,7 +1,6 @@
 package app.universal.patch.manager.morphe.runtime
 
 import app.universal.patch.manager.patcher.runtime.RuntimeDevice
-import app.morphe.patcher.dex.BytecodeMode
 import app.morphe.patcher.patch.ColorOption
 import app.morphe.patcher.patch.ApkArchitecture
 import app.morphe.patcher.patch.FilePathOption
@@ -183,9 +182,12 @@ object MorpheRuntimeEntry {
         val continueOnPatchError = params["continueOnPatchError"] as? Boolean ?: false
         val isVerboseLogging = (params["patcherLogMode"] as? String) == "VERBOSE"
         val javaLogLevel = if (isVerboseLogging) Level.ALL else Level.INFO
-        val bytecodeMode = runCatching {
-            BytecodeMode.valueOf((params["bytecodeMode"] as? String)?.uppercase(Locale.ROOT) ?: BytecodeMode.STRIP_FAST.name)
-        }.getOrDefault(BytecodeMode.STRIP_FAST)
+        // Keep mode-specific progress labels for older Manager versions.
+        val dexCompileProgressTitle = when ((params["bytecodeMode"] as? String)?.uppercase(Locale.ROOT)) {
+            "STRIP_SAFE" -> "Compiling DEX files: SAFE"
+            "STRIP_FAST" -> "Compiling DEX files: FAST"
+            else -> "Compiling DEX files"
+        }
         val configurations = params["configurations"] as? List<*> ?: emptyList<Any>()
 
         val aaptLogs = AaptLogCapture(onLine = ::handleWriteProgressLine).apply {
@@ -351,7 +353,7 @@ object MorpheRuntimeEntry {
                             cacheDir = cacheDir,
                             frameworkDir = frameworkCacheDir,
                             aaptPath = selectedAaptPath,
-                            bytecodeMode = bytecodeMode,
+                            dexCompileProgressTitle = dexCompileProgressTitle,
                             logger = logger,
                             input = preparedInput.file,
                             obbFiles = obbFiles,
