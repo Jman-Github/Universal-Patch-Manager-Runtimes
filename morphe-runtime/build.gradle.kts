@@ -113,6 +113,8 @@ dependencies {
     compileOnly("com.google.guava:guava:33.2.1-jre")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation(libs.kotlinx.coroutines.android)
+    // Bundle discovery reflects on serializer methods in the isolated Android classloader.
+    implementation(libs.kotlinx.serialization.json)
     compileOnly(libs.hidden.api.stub)
 }
 
