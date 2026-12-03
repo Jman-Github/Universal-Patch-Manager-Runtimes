@@ -39,11 +39,34 @@ internal object ReseamMetadata {
             OptionType.STRING_LIST -> "kotlin.collections.List<kotlin.String>"
         },
         "default" to option.defaultValue?.let(::value),
-        "presets" to option.validValues?.associateWith {
-            if (option.optionType == OptionType.STRING_LIST) listOf(it) else it
-        },
+        "presets" to presets(option),
+        "allowsCustom" to option.allowsCustom,
         "explicitKind" to if (option.optionType == OptionType.PATH) "FilePath" else null
     )
+
+    private fun presets(option: OptionDeclaration): Map<String, Any>? =
+        if (option.presets.isNotEmpty()) {
+            buildMap {
+                val reservedLabels = option.presets.mapTo(mutableSetOf()) { it.label }
+                for (preset in option.presets) {
+                    var label = preset.label
+                    if (containsKey(label)) {
+                        var suffix = 2
+                        do {
+                            label = "${preset.label} ($suffix)"
+                            suffix++
+                        } while (!reservedLabels.add(label))
+                    }
+                    put(label, value(preset.value))
+                }
+            }
+        } else if (option.allowsCustom) {
+            option.validValues?.associateWith {
+                if (option.optionType == OptionType.STRING_LIST) listOf(it) else it
+            }
+        } else {
+            null
+        }
 
     fun value(value: OptionValue): Any = when (value) {
         is OptionValue.Text -> value.field0

@@ -5,12 +5,11 @@
 
 // Code adapted from Morphe, see third-party/NOTICE for more information.
 // https://github.com/MorpheApp/morphe-manager/pull/1215
-// https://github.com/MorpheApp/morphe-manager/pull/1474
+// https://github.com/MorpheApp/morphe-manager/pull/1565
 
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.ArchiveOperations
-import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFileProperty
@@ -18,13 +17,13 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
-import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.OutputFile
-import org.gradle.api.tasks.PathSensitive
-import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.jvm.toolchain.JavaLauncher
 import org.gradle.process.ExecOperations
@@ -33,7 +32,7 @@ import org.tukaani.xz.ARMOptions
 import org.tukaani.xz.FilterOptions
 import org.tukaani.xz.X86Options
 import java.io.File
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.XZInputStream
 import javax.inject.Inject
 
 /**
@@ -54,9 +53,9 @@ abstract class PrepareEmbeddedJvmTask : DefaultTask() {
     @get:Input
     abstract val sha256: Property<String>
 
-    /** The platform the modules are linked for, as jmod names it, such as linux-aarch64. */
+    /** Architecture of the downloaded build, as Termux names it. */
     @get:Input
-    abstract val targetPlatform: Property<String>
+    abstract val arch: Property<String>
 
     /** Modules of the image. Whatever they require is linked in with them. */
     @get:Input
@@ -66,13 +65,17 @@ abstract class PrepareEmbeddedJvmTask : DefaultTask() {
     @get:Input
     abstract val runtimeFiles: ListProperty<String>
 
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val additionalFiles: ConfigurableFileCollection
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val termuxPackages: RegularFileProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val stripTool: RegularFileProperty
+    abstract val termuxFiles: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val overlay: DirectoryProperty
 
     /** The JDK whose tools link the image, which has to be of the same feature release. */
     @get:Nested
@@ -109,29 +112,10 @@ abstract class PrepareEmbeddedJvmTask : DefaultTask() {
 
         val build = unpack(downloadPinned(url.get(), sha256.get(), downloadCache.get().asFile, logger), work)
 
-        // The modules as classes and resources, with the module graph and lambda forms the build's
-        // own link generated, which a new link generates again
-        val exploded = work.resolve("exploded")
-        run(tool("jimage"), "extract", "--dir", exploded.path, build.resolve("lib/modules").path)
-        exploded.resolve("java.base/jdk/internal/module")
-            .listFiles { file -> file.name.startsWith("SystemModules$") }
-            ?.forEach(File::delete)
-
-        // java.base carries the hashes of the modules tied to it, which no longer match once they
-        // are packed again, so they are recorded anew as java.base itself is packed last
-        val jmods = work.resolve("jmods").apply { mkdirs() }
-        exploded.listFiles()!!.filter { it.name != JAVA_BASE }.forEach { module ->
-            run(tool("jmod"), "create", "--class-path", module.path, jmods.resolve("${module.name}.jmod").path)
-        }
-        run(
-            tool("jmod"), "create",
-            "--class-path", exploded.resolve(JAVA_BASE).path,
-            "--target-platform", targetPlatform.get(),
-            "--module-path", jmods.path,
-            // Without * or ?, which the JDK's launchers on Windows expand as file names
-            "--hash-modules", "(java|jdk)\\..+",
-            jmods.resolve("$JAVA_BASE.jmod").path
-        )
+        val support = work.resolve("support")
+        unpackTermuxSupport(support)
+        val jmods = build.resolve("jmods")
+        support.resolve("jmods/java.desktop.jmod").copyTo(jmods.resolve("java.desktop.jmod"), overwrite = true)
 
         val linked = work.resolve("linked")
         run(
@@ -154,38 +138,95 @@ abstract class PrepareEmbeddedJvmTask : DefaultTask() {
         fileSystem.copy {
             from(linked) { include("release") }
             from(build) { (runtimeFiles.get() + legal).forEach { include(it, "$it/**") } }
-            from(additionalFiles)
+            from(support) { exclude("jmods/**") }
+            from(overlay)
             into(image)
         }
-        check(image.resolve("bin/java").isFile && image.resolve("lib/server/libjvm.so").isFile) {
-            "Missing JVM launcher or server VM for ${targetPlatform.get()}"
-        }
-        image.walkTopDown().filter { it.isFile && it.isElf() }.forEach {
-            run(stripTool.get().asFile.path, "--strip-all", it.path)
+        check(image.resolve("lib/server/libjvm.so").isFile && image.resolve("lib/libjli.so").isFile) {
+            "Missing JVM libraries for ${arch.get()}"
         }
         writeXzArchive(
             outputArchive.get().asFile,
             image.walkTopDown().filter { it.isFile }.map { file ->
                 file.relativeTo(image).invariantSeparatorsPath to { file.readBytes() }
             },
-            bcjFor(targetPlatform.get())
+            bcjFor(arch.get())
         )
     }
 
+    private fun unpackTermuxSupport(destination: File) {
+        val filesByPackage = termuxFiles.get().asFile.tableRows().groupBy { it[0] }
+        val suffixes = listOf("_${arch.get()}.deb", "_all.deb")
+        val packages = termuxPackages.get().asFile.tableRows().filter { (path, _) ->
+            suffixes.any(path::endsWith)
+        }.associate { (path, hash) -> path.substringAfterLast('/').substringBefore('_') to (path to hash) }
+        check(packages.keys == filesByPackage.keys) { "Incomplete Termux package pins for ${arch.get()}" }
+
+        filesByPackage.forEach { (name, rows) ->
+            val (path, hash) = packages.getValue(name)
+            val archive = downloadPinned(TERMUX_REPOSITORY + path, hash, downloadCache.get().asFile, logger)
+            val tar = temporaryDir.resolve("$name.tar")
+            val files = rows.associate { (_, source, target) -> TERMUX_PREFIX + source to target }
+            try {
+                unpackDebData(archive, tar)
+                fileSystem.copy {
+                    from(archives.tarTree(tar)) {
+                        include(files.keys)
+                        eachFile { this.path = files.getValue(this.path) }
+                        includeEmptyDirs = false
+                    }
+                    into(destination)
+                }
+                files.values.forEach { target ->
+                    check(destination.resolve(target).length() > 0L) { "$name is missing $target" }
+                }
+            } finally {
+                tar.delete()
+            }
+        }
+        // Java's font loader searches for the versioned Fontconfig name.
+        destination.resolve("lib/libfontconfig.so").copyTo(destination.resolve("lib/libfontconfig.so.1"))
+    }
+
+    // Debian archives contain the payload in a data.tar.xz member of an ar archive.
+    private fun unpackDebData(archive: File, tar: File) {
+        archive.inputStream().buffered().use { input ->
+            check(input.readNBytes(8).decodeToString() == "!<arch>\n") { "Invalid Debian archive: $archive" }
+            while (true) {
+                val header = input.readNBytes(60).decodeToString()
+                if (header.length != 60) throw GradleException("No data.tar.xz in $archive")
+                val size = header.substring(48, 58).trim().toInt()
+                if (header.substring(0, 16).trim().trimEnd('/') == "data.tar.xz") {
+                    val payload = input.readNBytes(size)
+                    check(payload.size == size) { "Truncated Debian payload: $archive" }
+                    XZInputStream(payload.inputStream()).use { unpacked ->
+                        tar.outputStream().buffered().use { unpacked.copyTo(it) }
+                    }
+                    return
+                }
+                input.skipNBytes(size.toLong() + size % 2)
+            }
+        }
+    }
+
+    private fun File.tableRows() = readLines().map(String::trim)
+        .filter { it.isNotEmpty() && !it.startsWith('#') }
+        .map { it.split(' ') }
+
     // The native libraries take up most of the archive. For 32-bit ARM, the ARM converter packs
     // the build tighter than the Thumb one.
-    private fun bcjFor(platform: String): FilterOptions = when (platform.substringAfter('-')) {
+    private fun bcjFor(arch: String): FilterOptions = when (arch) {
         "aarch64" -> ARM64Options()
         "arm" -> ARMOptions()
-        "amd64" -> X86Options()
-        else -> throw GradleException("No branch converter for $platform")
+        "x86_64" -> X86Options()
+        else -> throw GradleException("No branch converter for $arch")
     }
 
     private fun unpack(archive: File, work: File): File {
         val destination = work.resolve("build")
         val tar = work.resolve("build.tar")
         try {
-            GZIPInputStream(archive.inputStream().buffered()).use { input ->
+            XZInputStream(archive.inputStream().buffered()).use { input ->
                 tar.outputStream().use { input.copyTo(it) }
             }
             fileSystem.copy {
@@ -213,13 +254,10 @@ abstract class PrepareEmbeddedJvmTask : DefaultTask() {
         exec.exec { commandLine(*command) }
     }
 
-    private fun File.isElf() =
-        inputStream().use { it.readNBytes(ELF_MAGIC.size) }.contentEquals(ELF_MAGIC)
-
     private companion object {
-        const val JAVA_BASE = "java.base"
+        const val TERMUX_REPOSITORY = "https://packages.termux.dev/apt/termux-main/"
+        const val TERMUX_PREFIX = "data/data/com.termux/files/usr/"
         const val RELEASE_MODULES = "MODULES="
         const val IMAGE_PATH = "lib/modules"
-        val ELF_MAGIC = byteArrayOf(0x7f, 0x45, 0x4c, 0x46)
     }
 }
