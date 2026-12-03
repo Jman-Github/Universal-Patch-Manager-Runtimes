@@ -7,7 +7,10 @@ import org.junit.Test
 
 class ReseamBundleSelectionTest {
     private fun patch(bundle: String, id: String = "patch") =
-        PatchSpec(bundle, id, id, false, "", true, emptyList(), Compatibility.Universal, emptyList())
+        PatchSpec(
+            bundle, id, id, false, "", true, emptyList(),
+            Compatibility.Universal, emptyList(), translations = emptyList()
+        )
 
     @Test fun selectedLocalCopyReplacesEnabledRemoteCopy() {
         val remote = listOf(patch("official"))
