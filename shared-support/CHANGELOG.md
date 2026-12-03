@@ -2,6 +2,13 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.1.2](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.1...shared-support-v1.1.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **runtimes:** update Morphe Patcher and OpenJDK ([c16957e](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/c16957e61001c7a80588367a0d08f7e1b72d542b))
+
 ## [1.1.1](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.0...shared-support-v1.1.1) (2026-12-02)
 
 
