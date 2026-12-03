@@ -72,6 +72,8 @@ const supportVerifierLines = new Set([
   'check(zip.getEntry(image) != null) { "Missing JVM image at $image" }',
 ]);
 
+const bionicImageVerifier = /^val image = "assets\/jvm\/bionic-jdk-\d+(?:\.\d+)*-\d+\/\$abi\.zip\.xz"$/;
+
 function lineOwners(path, line) {
   switch (path) {
     case catalogPath:
@@ -82,7 +84,8 @@ function lineOwners(path, line) {
       if (/^\s*"patcher-jvm-[^"]+\.jar",?\s*$/.test(line)) return ["revanced-v22"];
       return;
     case rootBuildPath:
-      if (supportVerifierLines.has(line.trim())) return ["shared-support"];
+      const verifier = line.trim();
+      if (supportVerifierLines.has(verifier) || bionicImageVerifier.test(verifier)) return ["shared-support"];
   }
 }
 
