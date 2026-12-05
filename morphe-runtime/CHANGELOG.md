@@ -2,6 +2,13 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.1.3](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/morphe-v1.1.2...morphe-v1.1.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **morphe:** bump Morphe Patcher to 2.8.2 ([0767774](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/07677746ad72e612575beef794bc4a83394e6de7))
+
 ## [1.1.2](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/morphe-v1.1.1...morphe-v1.1.2) (2026-12-03)
 
 
