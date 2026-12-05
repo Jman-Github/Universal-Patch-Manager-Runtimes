@@ -28,6 +28,7 @@ abstract class PatcherClassMergerCompatTransform : TransformAction<TransformPara
             "morphe-patcher-2.6.0.jar",
             "morphe-patcher-2.7.0.jar",
             "morphe-patcher-2.8.1.jar",
+            "morphe-patcher-2.8.2.jar",
             "revanced-patcher-19.3.1.jar",
             "revanced-patcher-21.1.0-dev.5.jar",
             "patcher-jvm-22.0.2-dev.1.jar"

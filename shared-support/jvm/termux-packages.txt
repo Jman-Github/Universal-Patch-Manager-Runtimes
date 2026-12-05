@@ -3,7 +3,7 @@
 pool/main/b/brotli/brotli_1.2.1_aarch64.deb 4fba29438b2b44f8470d52173b4548e938542dc2fc632f8699be5a284cbb9485
 pool/main/b/brotli/brotli_1.2.1_arm.deb e10b91213cc34899fd915039ede172323e0d0fd58f5ae33bcc9e16589bd356a3
 pool/main/b/brotli/brotli_1.2.1_x86_64.deb de652571f92e74c7f0cfe71e16cfc6ead340b184dda024614e6cab3048234142
-pool/main/c/ca-certificates-java/ca-certificates-java_1:2026.11.05-1_all.deb fec53dea27c7f765487e3c3b63faa7d6134d5b91cec609c02e9a86908d5b954c
+pool/main/c/ca-certificates-java/ca-certificates-java_1:2026.12.03_all.deb a9573b7fe917f79f8e53ee7c0d92452d831fd1e6929f7adec396f5ec8b676957
 pool/main/f/fontconfig/fontconfig_2.18.4_aarch64.deb c0e36ace6e698259bb362925f377e0c3d728079ee124d7c3655de6900da43b10
 pool/main/f/fontconfig/fontconfig_2.18.4_arm.deb b1dc3922aed093f1defa5c171b24bb17e8af58abdee499ad6be5df47d6ff2eaf
 pool/main/f/fontconfig/fontconfig_2.18.4_x86_64.deb b7d52ca8755564afa70b1fe21824f3816341d3723879694b6aa03754b81874fb
