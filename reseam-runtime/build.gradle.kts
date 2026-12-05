@@ -11,7 +11,7 @@ plugins {
 val runtimeVersion = Properties().apply { project.file("version.properties").inputStream().use(::load) }
 
 
-val reseamSdkVersion = "1.3.1"
+val reseamSdkVersion = "1.4.0"
 val apkEditorLib by configurations.creating
 
 val strippedApkEditorLib by tasks.registering(Jar::class) {
