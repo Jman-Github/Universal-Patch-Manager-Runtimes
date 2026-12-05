@@ -42,7 +42,20 @@ object ReseamRuntimeEntry {
     @JvmStatic
     @Synchronized
     fun loadMetadataForBundle(bundlePath: String): List<Map<String, Any?>> =
-        inspectBundle(bundlePath).patches.map { it.spec }.filterNot { it.hidden }.map(ReseamMetadata::toMap)
+        inspectBundle(bundlePath).visiblePatchMetadata()
+
+    @JvmStatic
+    @Synchronized
+    fun loadCatalogMetadataForBundle(bundlePath: String): Map<String, Any?> {
+        val catalog = inspectBundle(bundlePath)
+        return mapOf(
+            "name" to catalog.bundles.single().name,
+            "patches" to catalog.visiblePatchMetadata()
+        )
+    }
+
+    private fun InspectResponse.visiblePatchMetadata() =
+        patches.map { it.spec }.filterNot { it.hidden }.map(ReseamMetadata::toMap)
 
     @JvmStatic
     @Synchronized
