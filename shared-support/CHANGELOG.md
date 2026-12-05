@@ -2,6 +2,14 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.1.3](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.2...shared-support-v1.1.3) (2026-12-05)
+
+
+### Bug Fixes
+
+* **shared-support:** add the missing runtime icon ([b1bb1dc](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/b1bb1dc12f99bcfe285d07515c5ab68370cbe704))
+* **shared-support:** update the Java CA bundle pin ([f886ab7](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/f886ab7b7528135e71701691a593ad8cfae3c64f))
+
 ## [1.1.2](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.1...shared-support-v1.1.2) (2026-12-03)
 
 
