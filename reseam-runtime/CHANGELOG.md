@@ -2,6 +2,18 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.0.13](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/reseam-v1.0.12...reseam-v1.0.13) (2026-12-05)
+
+
+### Bug Fixes
+
+* **reseam:** bump SDK to 1.4.0 ([58dbea5](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/58dbea510a61cfe5d133016a2eb634d2af6d19e4))
+
+
+### Performance Improvements
+
+* **reseam:** inspect each bundle catalog once ([fe0a051](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/fe0a0516cfe8942ae1bc96cadf4e9d936e653cbd))
+
 ## [1.0.12](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/reseam-v1.0.11...reseam-v1.0.12) (2026-12-03)
 
 
