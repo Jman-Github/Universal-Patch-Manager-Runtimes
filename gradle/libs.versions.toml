@@ -23,6 +23,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 # Patcher
+revanced-v21-dexlib = { module = "com.android.tools.smali:smali-dexlib2", version = "3.0.9" }
 revanced-patcher = { group = "app.revanced", name = "revanced-patcher", version.ref = "revanced-patcher" }
 revanced-patcher-v22 = { group = "app.revanced", name = "patcher", version.ref = "revanced-patcher-v22" }
 morphe-patcher = { group = "app.morphe", name = "morphe-patcher", version.ref = "morphe-patcher" }

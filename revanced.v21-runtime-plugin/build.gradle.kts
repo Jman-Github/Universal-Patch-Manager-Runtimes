@@ -141,6 +141,7 @@ dependencies {
         exclude(group = "xmlpull", module = "xmlpull")
         exclude(group = "xpp3", module = "xpp3")
     }
+    compileOnly(libs.revanced.v21.dexlib)
     implementation("com.android.tools.build:apkzlib:8.5.2")
     compileOnly("com.google.guava:guava:32.1.2-jre")
     implementation(libs.xpp3)
