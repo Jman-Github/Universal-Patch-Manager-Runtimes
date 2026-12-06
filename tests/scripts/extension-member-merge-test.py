@@ -47,9 +47,11 @@ classpath = lambda paths: os.pathsep.join(map(str, paths))
 with tempfile.TemporaryDirectory(prefix="extension-member-merge-", dir=ROOT / "build") as temp:
     work = Path(temp)
     fix = work / "fix"
+    v21_core = ROOT / "revanced21-patcher-core/build/libs/revanced21-patcher-core.jar"
+    v21_filter = ROOT / "revanced.v21-runtime-plugin/src/main/java/app/universal/patch/manager/patcher/compat/V21RegistryMerger.kt"
     subprocess.run([str(JAVA), "-cp", classpath(compiler),
         "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect",
-        "-jvm-target", "17", "-classpath", classpath(compiler + asm), "-d", str(fix),
+        "-jvm-target", "17", "-classpath", classpath(compiler + asm + [v21_core]), "-d", str(fix), str(v21_filter),
         str(ROOT / "buildSrc/src/main/kotlin/ExtensionClassMergerFix.kt")], check=True)
     runner = work / "ApplyFix.java"
     runner.write_text("""public class ApplyFix {
@@ -95,7 +97,8 @@ with tempfile.TemporaryDirectory(prefix="extension-member-merge-", dir=ROOT / "b
         source = directory / "ExtensionMembers.java"
         # These pinned SDKs all use the same public dexlib namespace.
         source.write_text(template.replace("DEX_PACKAGE", "com.android.tools.smali.dexlib2")
-            .replace("PATCHER_PACKAGE", patcher))
+            .replace("PATCHER_PACKAGE", patcher)
+            .replace("IS_REVANCED_V21", str(module == "revanced21-patcher-core").lower()))
         cp = classpath([original, core])
         subprocess.run([str(JAVAC), "--release", "17", "-cp", cp, "-d", str(directory), str(source)], check=True)
         for case, expected in (("fields", "Missing incoming static PAGE:I"),
@@ -104,5 +107,5 @@ with tempfile.TemporaryDirectory(prefix="extension-member-merge-", dir=ROOT / "b
                 "ExtensionMembers", case], capture_output=True, text=True)
             assert result.returncode != 0 and expected in result.stderr, result.stdout + result.stderr
         print(f"Reproduced missing field and method: {group}:{name}:{version}", flush=True)
-        subprocess.run([str(JAVA), "-cp", classpath([directory, corrected, core]),
+        subprocess.run([str(JAVA), "-cp", classpath([directory, corrected, fix, core]),
             "ExtensionMembers"], check=True)

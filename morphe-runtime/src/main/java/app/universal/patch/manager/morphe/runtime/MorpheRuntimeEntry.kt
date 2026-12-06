@@ -282,13 +282,22 @@ object MorpheRuntimeEntry {
                             logger
                         )
 
-                        // A downloader can provide the actual APK after patch selection. Apply the same
-                        // narrowing as the manager before resolving either unique or duplicate patch names.
-                        val declaredForms = allPatches.values.asSequence().flatten()
-                            .flatMap { it.compatibility.orEmpty().asSequence() }
-                            .filter { it.packageName == packageName }.mapNotNull { it.formFactor }.toSet()
-                        val factor = if (declaredForms.size > 1) runCatching { ApkFormFactor.of(input) }.getOrNull() else null
+                        // A downloader can supply the APK later. Match the manager's per-source
+                        // narrowing before resolving the selected patch names.
+                        // https://github.com/MorpheApp/morphe-manager/commit/dee6b79f5e249a01082e261eb3fe9512122d274e
+                        val splittingBundles = allPatches.filterValues { bundlePatches ->
+                            bundlePatches.asSequence()
+                                .flatMap { it.compatibility.orEmpty() }
+                                .filter { it.packageName == packageName }
+                                .mapNotNull { it.formFactor }
+                                .distinct()
+                                .take(2)
+                                .count() == 2
+                        }.keys
+                        val apkFormFactor = if (splittingBundles.isEmpty()) null else
+                            runCatching { ApkFormFactor.of(input) }.getOrNull()
                         val selectedPatches = activeConfigs.flatMap { config ->
+                            val factor = apkFormFactor?.takeIf { config.bundlePath in splittingBundles }
                             val patches = allPatches[config.bundlePath].orEmpty().filter { patch ->
                                 patch.name in config.patches && (factor == null || patch.compatibility?.any { target ->
                                     (target.packageName == null || target.packageName == packageName) &&
