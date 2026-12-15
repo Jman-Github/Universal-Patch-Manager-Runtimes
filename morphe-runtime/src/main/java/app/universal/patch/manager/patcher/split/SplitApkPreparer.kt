@@ -52,7 +52,7 @@ object SplitApkPreparer {
         return splitApkEntryNames(file).isNotEmpty()
     }
 
-    internal fun splitApkEntryNames(file: File): Set<String> {
+    internal fun splitApkEntryNames(file: File, flattenRetry: Boolean = false): Set<String> {
         if (!file.exists()) return emptySet()
         val extension = file.extension.lowercase(Locale.ROOT)
         if (extension !in SUPPORTED_EXTENSIONS && extension != "zip" && extension != "apk") {
@@ -60,7 +60,14 @@ object SplitApkPreparer {
         }
         return runCatching {
             ZipFile(file).use { zip ->
-                resolveSplitApkEntryNames(zip, extension)
+                if (flattenRetry && extension == "apk" && zip.getEntry("AndroidManifest.xml") != null) {
+                    // Only a rejected output from our own merger may be unwrapped. Verify the
+                    // embedded manifests identify one base and accompanying splits before retrying.
+                    val names = resolveSplitApkEntryNames(zip, "zip")
+                    if (names.size < 2) return@use emptySet()
+                    SplitManifestInspector.archiveOrder(file, names)
+                    names
+                } else resolveSplitApkEntryNames(zip, extension)
             }
         }.getOrDefault(emptySet())
     }
@@ -80,8 +87,7 @@ object SplitApkPreparer {
             return PreparationResult(source, merged = false)
         }
 
-        workspace.mkdirs()
-        val workingDir = File(workspace, "split-${System.currentTimeMillis()}")
+        val workingDir = SplitApkFiles.createMergeWorkspace(workspace)
 
         return try {
             var preparationSource = source
@@ -100,24 +106,24 @@ object SplitApkPreparer {
                     "Preparing split APK bundle from ${preparationSource.name} " +
                         "(size=${sourceSize} bytes, pass=${flattenPass + 1})"
                 )
-                val entries = extractSplitEntries(preparationSource, modulesDir, onProgress)
+                val entries = extractSplitEntries(preparationSource, modulesDir, onProgress, flattenRetry = flattenPass > 0)
                 coroutineContext.ensureActive()
                 logger.info("Found ${entries.size} split modules: ${entries.joinToString { it.name }}")
                 logger.info("Module sizes: ${entries.joinToString { "${it.name}=${it.file.length()} bytes" }}")
-                val mergeOrder = runCatching {
-                    Merger.listMergeOrder(modulesDir.toPath())
-                }.getOrElse {
-                    entries.map { it.name }
+                val operationContext = coroutineContext
+                val mergeOrder = runInterruptible(Dispatchers.IO) {
+                    SplitManifestInspector.directoryOrder(modulesDir, operationContext::ensureActive)
                 }
                 coroutineContext.ensureActive()
+                val optionalModules = mergeOrder.drop(1)
                 val skippedModules = buildSet {
                     if (stripNativeLibs) {
-                        addAll(unusedAbiModules(mergeOrder))
+                        addAll(unusedAbiModules(optionalModules))
                     }
                     if (skipUnneededSplits) {
                         val localeTokens = deviceLocaleTokens()
                         val densityQualifier = deviceDensityQualifier()
-                        addAll(unneededSplitModules(mergeOrder, localeTokens, densityQualifier))
+                        addAll(unneededSplitModules(optionalModules, localeTokens, densityQualifier))
                     }
                 }
                 if (flattenPass == 0) {
@@ -141,12 +147,15 @@ object SplitApkPreparer {
                 coroutineContext.ensureActive()
 
                 val validation = validatePreparedApk(passOutput)
-                if (validation.isUsable) {
+                val carriesAppPayloads = SplitApkFiles.inheritsApkPayloads(passOutput, validation.embeddedSplitEntries,
+                    entries.asSequence().filterNot { it.name in skippedModules }.map { it.file })
+                if (validation.isUsable || (carriesAppPayloads && validation.hasRootManifest && validation.hasRootResources)) {
                     mergedApk = passOutput
                     mergeEntries = entries.size
                     break
                 }
-                if (flattenPass >= MAX_FLATTEN_RETRIES || validation.embeddedSplitEntries.isEmpty()) {
+                // A bad merge may fail validation, but an app-owned payload is never its replacement.
+                if (carriesAppPayloads || flattenPass >= MAX_FLATTEN_RETRIES || validation.embeddedSplitEntries.isEmpty()) {
                     throw IOException(
                         "Merged APK is missing required root files: ${validation.describe()}"
                     )
@@ -170,7 +179,6 @@ object SplitApkPreparer {
             coroutineContext.ensureActive()
             val finalApk = requireNotNull(mergedApk)
             val obbFiles = extractObbFiles(source, workingDir.resolve("obb"), logger)
-            if (obbFiles.isEmpty()) persistMergedIfDownloaded(source, finalApk, logger)
 
             logger.info(
                 "Split APK merged to ${finalApk.absolutePath} " +
@@ -196,44 +204,26 @@ object SplitApkPreparer {
     // https://github.com/MorpheApp/morphe-manager/commit/0b4d6ee006e098cbaed7b01ec529e5a585e1e8ec
     // APK resources under res/ or assets/ are not split modules. APKS also supports
     // the direct splits/ and standalones/ entries used by bundletool archives.
-    private fun isSplitModuleEntry(entryName: String, extension: String): Boolean {
-        if (!entryName.endsWith(".apk", ignoreCase = true) || entryName.contains('\\')) return false
-        if (!entryName.contains('/')) return true
-        if (extension != "apks") return false
-        val parent = entryName.substringBefore('/')
-        val leaf = entryName.substringAfter('/')
-        return parent in setOf("splits", "standalones") && !leaf.contains('/')
-    }
-
-    private fun resolveSplitApkEntryNames(
+    internal fun resolveSplitApkEntryNames(
         zip: ZipFile,
         extension: String
     ): Set<String> {
+        // Downloaders also store APKS containers as .apk. A real APK has a root manifest;
+        // otherwise inspect exactly the same module paths as the original APKS, even for a single base.
+        val layout = if (extension == "apk") {
+            if (zip.getEntry("AndroidManifest.xml") != null) return emptySet()
+            "apks"
+        } else extension
         val candidates = zip.entries().asSequence()
             .filterNot { it.isDirectory }
-            .filter { isSplitModuleEntry(it.name, extension) }
+            .filter { SplitApkFiles.isSplitModuleEntry(it.name, layout) }
             .toList()
-        if (candidates.isEmpty()) return emptySet()
-
-        if (extension in SUPPORTED_EXTENSIONS) {
-            return candidates.mapTo(LinkedHashSet()) { it.name }
+        return when (layout) {
+            "apks" -> SplitApkFiles.apksModuleNames(candidates)
+            in SUPPORTED_EXTENSIONS -> candidates.mapTo(LinkedHashSet()) { it.name }
+            "zip" -> resolveZipApkEntryNames(zip, candidates)
+            else -> emptySet()
         }
-        if (extension == "zip") {
-            return resolveZipApkEntryNames(candidates)
-        }
-
-        if (extension == "apk" && hasRootManifest(zip)) return emptySet()
-        if (candidates.size < 2 || candidates.none { isLikelySplitApkEntryName(it.name) }) {
-            return emptySet()
-        }
-        // Downloaders store containers as base.apk. Without a root manifest this
-        // cannot be an installable APK; identify it like a ZIP instead of extracting
-        // and loading every component on each metadata/progress query.
-        if (!hasRootManifest(zip) && resolveZipApkEntryNames(candidates).isNotEmpty()) {
-            return candidates.mapTo(LinkedHashSet()) { it.name }
-        }
-        if (!isVerifiedSplitCandidateSet(zip, candidates)) return emptySet()
-        return candidates.mapTo(LinkedHashSet()) { it.name }
     }
 
     private fun hasRootManifest(zip: ZipFile): Boolean =
@@ -247,7 +237,9 @@ object SplitApkPreparer {
         }
 
     private fun resolveZipApkEntryNames(
-        candidates: List<java.util.zip.ZipEntry>
+        zip: ZipFile,
+        candidates: List<java.util.zip.ZipEntry>,
+        checkCancelled: () -> Unit = {}
     ): Set<String> {
         if (candidates.size == 1) {
             return linkedSetOf(candidates.single().name)
@@ -256,10 +248,13 @@ object SplitApkPreparer {
         val splitLike = candidates.filter { isLikelySplitApkEntryName(it.name) }
         if (splitLike.isEmpty()) return emptySet()
 
-        val selected = LinkedHashSet<String>()
-        selectProbableZipBaseEntry(candidates, splitLike)?.let { selected += it.name }
-        splitLike.forEach { selected += it.name }
-        return selected
+        // Filenames identify a split ZIP, but feature modules need not use a split prefix.
+        val names = candidates.mapTo(LinkedHashSet()) { it.name }
+        if (selectProbableZipBaseEntry(candidates, splitLike) == null) {
+            // Some exporters prefix every module with split_, including the base.
+            SplitManifestInspector.archiveOrder(zip, names, checkCancelled)
+        }
+        return names
     }
 
     private fun selectProbableZipBaseEntry(
@@ -288,32 +283,6 @@ object SplitApkPreparer {
             stem.endsWith("-master")
     }
 
-    private fun isVerifiedSplitCandidateSet(
-        zip: ZipFile,
-        candidates: List<java.util.zip.ZipEntry>
-    ): Boolean = runCatching {
-        val workingDir = Files.createTempDirectory("split-verify-").toFile()
-        val usedFileNames = HashSet<String>()
-        try {
-            candidates.forEach { entry ->
-                val destination = workingDir.resolve(
-                    uniqueExtractedFileName(entry.name, usedFileNames)
-                )
-                zip.getInputStream(entry).use { input ->
-                    Files.newOutputStream(destination.toPath()).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-            }
-            val mergeOrder = runCatching {
-                Merger.listMergeOrder(workingDir.toPath())
-            }.getOrDefault(emptyList())
-            mergeOrder.size >= 2 && mergeOrder.any(::isLikelySplitApkEntryName)
-        } finally {
-            workingDir.deleteRecursively()
-        }
-    }.getOrDefault(false)
-
     internal fun isLikelySplitApkEntryName(entryName: String): Boolean {
         val normalized = entryName.replace('\\', '/')
         val fileName = normalized.substringAfterLast('/')
@@ -335,7 +304,7 @@ object SplitApkPreparer {
                 val embeddedSplitEntries = zip.entries().asSequence()
                     .filterNot { it.isDirectory }
                     .map { it.name }
-                    .filter { isSplitModuleEntry(it, "apk") }
+                    .filter { SplitApkFiles.isSplitModuleEntry(it, "apk") }
                     .filter { isExplicitBaseApkEntryName(it) || isLikelySplitApkEntryName(it) }
                     .toCollection(LinkedHashSet())
                 PreparedApkValidation(
@@ -629,13 +598,14 @@ object SplitApkPreparer {
     private suspend fun extractSplitEntries(
         source: File,
         targetDir: File,
-        onProgress: ((String) -> Unit)? = null
+        onProgress: ((String) -> Unit)?,
+        flattenRetry: Boolean
     ): List<ExtractedModule> =
         withContext(Dispatchers.IO) {
             val extracted = mutableListOf<ExtractedModule>()
-            val usedFileNames = HashSet<String>()
+            val usedLeafNames = HashSet<String>()
             coroutineContext.ensureActive()
-            val splitEntryNames = splitApkEntryNames(source)
+            val splitEntryNames = splitApkEntryNames(source, flattenRetry)
             ZipFile(source).use { zip ->
                 val apkEntries = zip.entries().asSequence()
                     .filterNot { it.isDirectory }
@@ -649,9 +619,11 @@ object SplitApkPreparer {
                 onProgress?.invoke("Extracting split APKs")
                 apkEntries.forEach { entry ->
                     coroutineContext.ensureActive()
-                    val destination = targetDir.resolve(
-                        uniqueExtractedFileName(entry.name, usedFileNames)
-                    )
+                    val entryName = entry.name.substringAfterLast('/')
+                    require(usedLeafNames.add(entryName.uppercase(Locale.ROOT))) {
+                        "Split archive contains colliding APK names: $entryName"
+                    }
+                    val destination = targetDir.resolve(entryName)
                     destination.parentFile?.mkdirs()
                     zip.getInputStream(entry).use { input ->
                         Files.newOutputStream(destination.toPath()).use { output ->
@@ -665,46 +637,12 @@ object SplitApkPreparer {
             extracted
         }
 
-    private fun uniqueExtractedFileName(
-        entryName: String,
-        usedFileNames: MutableSet<String>
-    ): String {
-        val original = entryName.substringAfterLast('/').ifBlank { "split.apk" }
-        if (usedFileNames.add(original)) return original
-
-        val dotIndex = original.lastIndexOf('.')
-        val stem = if (dotIndex > 0) original.substring(0, dotIndex) else original
-        val extension = if (dotIndex > 0) original.substring(dotIndex) else ""
-        val suffix = entryName.replace('\\', '/').hashCode().toUInt().toString(16)
-        var candidate = "$stem-$suffix$extension"
-        var collisionIndex = 1
-        while (!usedFileNames.add(candidate)) {
-            candidate = "$stem-$suffix-$collisionIndex$extension"
-            collisionIndex += 1
-        }
-        return candidate
-    }
-
     data class PreparationResult(
         val file: File,
         val merged: Boolean,
         val obbFiles: Map<String, File> = emptyMap(),
         val cleanup: () -> Unit = {}
     )
-
-    private fun persistMergedIfDownloaded(source: File, merged: File, logger: Logger) {
-        // Only persist back to the downloads cache when the original input lives in our downloaded-apps dir.
-        val downloadsRoot = source.parentFile?.parentFile
-        val isDownloadedApp = downloadsRoot?.name?.startsWith("app_downloaded-apps") == true
-        if (!isDownloadedApp) return
-
-        runCatching {
-            merged.copyTo(source, overwrite = true)
-            logger.info("Persisted merged split APK back to downloads cache: ${source.absolutePath}")
-        }.onFailure { error ->
-            logger.warn("Failed to persist merged split APK to downloads cache: ${error.message}")
-        }
-    }
 
     private object defaultLogger : Logger() {
         override fun log(level: LogLevel, message: String) = Unit

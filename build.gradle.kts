@@ -46,13 +46,17 @@ subprojects {
                             }
                         }
                         if (project.name == "shared-support") {
-                            check(zip.getEntry("assets/jvm/modules.xz") != null)
+                            check((zip.getEntry("assets/jvm/modules.xz")?.size ?: 0L) > 0) { "Missing or empty JVM module image" }
                             listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { abi ->
-                                val image = "assets/jvm/bionic-jdk-25.0.5.1-1/$abi.zip.xz"
-                                check(zip.getEntry(image) != null) { "Missing JVM image at $image" }
+                                val image = "assets/jvm/bionic-jdk-25.0.5.1-2/$abi.zip.xz"
+                                check((zip.getEntry(image)?.size ?: 0L) > 0) { "Missing or empty JVM image at $image" }
+                                if (abi != "arm64-v8a") {
+                                    val delta = "assets/jvm/$abi.modules.delta.xz"
+                                    check((zip.getEntry(delta)?.size ?: 0L) > 0) { "Missing or empty module delta at $delta" }
+                                }
                             }
                         } else {
-                            check(zip.getEntry("classes.dex") != null) { "Runtime plugin has no ART payload" }
+                            check((zip.getEntry("classes.dex")?.size ?: 0L) > 0) { "Missing or empty ART classes.dex" }
                         }
                     }
                 }

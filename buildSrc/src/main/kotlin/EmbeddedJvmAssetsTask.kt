@@ -69,8 +69,8 @@ abstract class EmbeddedJvmAssetsTask : DefaultTask() {
             ?: throw GradleException("No image for the base ABI ${baseAbi.get()}")
         writeXzFile(assets.resolve(IMAGE_ASSET), base)
         imagesByAbi.forEach { (abi, image) ->
-            val bytes = image.readBytes()
-            if (!bytes.contentEquals(base)) writeXzFile(assets.resolve("$abi$DELTA_SUFFIX"), imageDelta(base, bytes))
+            // Absence is not a valid identity delta: it would also hide an incomplete package.
+            if (abi != baseAbi.get()) writeXzFile(assets.resolve("$abi$DELTA_SUFFIX"), imageDelta(base, image.readBytes()))
         }
 
         // Repacked like the runtimes, which takes it to less than half of what a jar deflates to

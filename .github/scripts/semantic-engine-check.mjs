@@ -1,3 +1,4 @@
+import {initReleaseFixture} from "./release-fixture-git.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from "node:fs";
@@ -17,8 +18,7 @@ test("semantic-release keeps each tag namespace and computes dev prereleases", a
   const sink = new Writable({write(chunk, encoding, callback) { callback(); }});
   try {
     git("init", "--bare", "-b", "main", remote);
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     writeFileSync(join(cwd, "source"), "baseline"); git("add", "."); git("commit", "-m", "chore: baseline");
     git("tag", "morphe-v1.0.0"); git("tag", "reseam-v1.5.0");
     git("remote", "add", "origin", remote); git("branch", "dev");
@@ -52,8 +52,7 @@ test("release commits, tags, backmerges and stable promotion work across runtime
   const plugin = name => fileURLToPath(new URL("../../node_modules/" + name, import.meta.url));
   try {
     git("init", "--bare", "-b", "main", remote);
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     for (const [module, version] of [["morphe-runtime", "1.0.0"], ["reseam-runtime", "1.5.0"]]) {
       mkdirSync(join(cwd,module), {recursive:true});
       writeFileSync(join(cwd,module,"version.properties"), "versionName="+version+"\nversionCode=2\n");

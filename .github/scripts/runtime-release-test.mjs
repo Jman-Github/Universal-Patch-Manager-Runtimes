@@ -1,3 +1,4 @@
+import {initReleaseFixture} from "./release-fixture-git.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync} from "node:fs";
@@ -86,10 +87,7 @@ test("runtime changelogs and bootstrap notes include only release-worthy commits
     return {hash: git("rev-parse", "HEAD"), message};
   };
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
-    git("config", "core.autocrlf", "false");
+    initReleaseFixture(git);
     const baseline = commit("README.md", "docs: initialize repository");
     // One large body reproduces a long history without creating thousands of commits.
     execFileSync("git", ["commit", "--allow-empty", "-F", "-"], {
@@ -169,10 +167,7 @@ test("release notes ignore work discarded before a path was recreated", async ()
     git("add", path);
   };
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
-    git("config", "core.autocrlf", "false");
+    initReleaseFixture(git);
     write("published implementation", existingFile);
     git("commit", "-m", "chore: baseline");
     const lastRelease = {gitHead: git("rev-parse", "HEAD"), gitTag: "reseam-v1.0.0"};
@@ -244,10 +239,7 @@ test("release analysis only credits side-branch files kept by a partial merge", 
     return {hash: git("rev-parse", "HEAD"), message};
   };
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
-    git("config", "core.autocrlf", "false");
+    initReleaseFixture(git);
     const baseline = commit(engine, "published engine", "chore: configure the engine");
     git("checkout", "-b", "partial-fix");
     const discarded = commit(engine, "experimental output", "feat(reseam): expose experimental output");
@@ -282,10 +274,7 @@ test("release notes follow a runtime file renamed during a merge", async () => {
   const destination = "reseam-runtime/src/main/Diagnostics.kt";
   const initial = ["new runtime diagnostics", ...Array.from({length: 12}, (_, line) => "option " + line), ""].join("\n");
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
-    git("config", "core.autocrlf", "false");
+    initReleaseFixture(git);
     git("commit", "--allow-empty", "-m", "chore: baseline");
     const lastRelease = {gitHead: git("rev-parse", "HEAD"), gitTag: "reseam-v1.0.0"};
     git("checkout", "-b", "diagnostics");
@@ -373,7 +362,7 @@ test("real git history and UPM's analyzer release only affected runtimes", async
   const cwd = mkdtempSync(join(tmpdir(), "upm-runtime-history-"));
   const git = (...args) => execFileSync("git", args, {cwd, encoding:"utf8"}).trim();
   try {
-    git("init", "-b", "main"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     const commit = (path, message) => {
       mkdirSync(dirname(join(cwd,path)), {recursive:true}); writeFileSync(join(cwd,path), message);
       git("add", "."); git("commit", "-m", message);
@@ -502,9 +491,7 @@ test("an already published cherry-pick does not affect a later release", async (
     return git("rev-parse", "HEAD");
   };
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     const settings = (start, end) => [start, ...Array.from({length: 12}, (_, line) => "line " + line), end].join("\n") + "\n";
     commit(entry, settings("original", "default"), "chore: baseline");
     git("branch", "ci");
@@ -586,8 +573,7 @@ test("SDK updates in shared build files release only their engines", async () =>
   const reseamBuild = version =>
     'plugins { alias(libs.plugins.kotlin.parcelize) }\nval reseamSdkVersion = "' + version + '"\n';
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     put(catalog, catalogText("2.1.0", "2.4.10"));
     put(transform, 'val affected = setOf(\n    "morphe-patcher-2.1.0.jar",\n)\n');
     put("reseam-runtime/build.gradle.kts", reseamBuild("0.37.1"));
@@ -653,7 +639,7 @@ test("SDK updates in shared build files release only their engines", async () =>
     git("merge", "--no-ff", "liberica", "-m", mergeMessage);
     await check([{hash:git("rev-parse", "HEAD"), message:mergeMessage}], ["shared-support"]);
 
-    put("build.gradle.kts", rootBuild(updatedCheck.replace("liberica-gpkg-2", "bionic-jdk-25.0.5.1-1")));
+    put("build.gradle.kts", rootBuild(updatedCheck.replace("liberica-gpkg-2", "bionic-jdk-25.0.5.1-2")));
     put("shared-support/build.gradle.kts", 'val jvm = "OpenJDK 25"\n');
     await check([save("perf(shared-support): package OpenJDK for Android")], ["shared-support"]);
 
@@ -697,8 +683,7 @@ test("shared lines resembling diff headers still release all transform consumers
     }
   };
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     put("2.1.0"); save("chore: baseline");
     let version = 1;
     for (const statement of ["++count", "--count"]) {
@@ -746,10 +731,7 @@ test("a merge can contribute inputs that the runtime uses again by release time"
   const catalog = "gradle/libs.versions.toml";
   const catalogAt = version => '[libraries]\nsdk = "example:sdk:' + version + '"\n';
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
-    git("config", "core.autocrlf", "false");
+    initReleaseFixture(git);
     write(runtimeBuild, wiring);
     write("helper/build.gradle.kts", "dependencies { implementation(libs.sdk) }");
     write(catalog, catalogAt("1"));
@@ -815,9 +797,7 @@ test("release analysis traces catalog and shared inputs through committed Gradle
     'sdk-bundle = ["sdk"]',
   ].join("\n");
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     for (const [id, [module]] of Object.entries(runtimes)) {
       if (id !== "revanced-v21") put(module + "/build.gradle.kts", "// Runtime");
     }
@@ -957,9 +937,7 @@ test("release ownership includes interpolated versions, later file arguments, an
   const externalSource = "included-source/bridge/Bridge.kt";
   const helper = "optional-host/src/main/kotlin/Host.kt";
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     for (const [module] of Object.values(runtimes)) {
       if (module !== "shared-support") put(module + "/build.gradle.kts", "// Runtime");
     }
@@ -1084,9 +1062,7 @@ test("wrapped and multiline test dependencies do not make a runtime release", ()
     "}",
   ].join("\n");
   try {
-    git("init", "-b", "main");
-    git("config", "user.name", "Fixture");
-    git("config", "user.email", "fixture@example.invalid");
+    initReleaseFixture(git);
     for (const [module] of Object.values(runtimes)) put(module + "/build.gradle.kts", "// Runtime");
     put(build, buildText("1"));
     put("morphe-runtime/build.gradle.kts", 'implementation(files("../libs/shared-runner.jar"))');

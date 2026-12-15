@@ -2,7 +2,7 @@
     <uses-feature android:name="app.universal.patch.manager.patcher.runtime" android:required="false" />
     <application android:label="UPM runtime support" android:icon="@drawable/ic_runtime_plugin">
         <meta-data android:name="app.universal.patch.manager.patcher.runtime.kind" android:value="shared-support" />
-        <meta-data android:name="app.universal.patch.manager.patcher.runtime.protocol" android:value="1" />
+        <meta-data android:name="app.universal.patch.manager.patcher.runtime.protocol" android:value="2" />
         <meta-data android:name="app.universal.patch.manager.patcher.runtime.upstream" android:value="${runtimeUpstreamVersion}" />
     </application>
 </manifest>

@@ -48,16 +48,15 @@ def compile_loader(source, core, output):
     ], check=True, timeout=90)
 
 
-def fixture_source(sdk, morphe):
-    patch = "Patch<?>" if morphe else "Patch"
+def fixture_source(sdk):
     return f"""package fixture;
 import {sdk}.*;
 import kotlin.Unit;
 public class Fixture {{
-    private static final {patch} dependency = PatchKt.resourcePatch(null, null, false, b -> Unit.INSTANCE);
-    public static final {patch} field = patch("Field fixture");
-    public static {patch} getSample() {{ return patch("Getter fixture"); }}
-    private static {patch} patch(String name) {{
+    private static final Patch dependency = PatchKt.resourcePatch(null, null, false, b -> Unit.INSTANCE);
+    public static final Patch field = patch("Field fixture");
+    public static Patch getSample() {{ return patch("Getter fixture"); }}
+    private static Patch patch(String name) {{
         if ("true".equals(System.getProperty("upm.fixture.failOnce"))) {{
             System.clearProperty("upm.fixture.failOnce");
             throw new IllegalStateException("fixture transient preload failure");
@@ -97,7 +96,7 @@ with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=args.gradle
             current = work / root.name / name
             current.mkdir(parents=True)
             fixture = current / "Fixture.java"
-            fixture.write_text(fixture_source(sdk, name == "morphe"), encoding="utf-8")
+            fixture.write_text(fixture_source(sdk), encoding="utf-8")
             subprocess.run([str(JAVAC), "--release", "17", "-cp", str(core), "-d", str(current), str(fixture)],
                            check=True, timeout=30)
             bundle = current / "patches.jar"

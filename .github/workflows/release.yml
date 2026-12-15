@@ -82,10 +82,10 @@ jobs:
         if: steps.semantic-release.outputs.released == 'true'
         with:
           name: runtime-release-${{ matrix.runtime }}
-          path: runtime-release-assets/**/*
+          path: runtime-release-assets/${{ matrix.runtime }}/*
           if-no-files-found: error
           retention-days: 14
       - uses: actions/attest-build-provenance@v4
         if: steps.semantic-release.outputs.released == 'true'
         with:
-          subject-path: runtime-release-assets/**/*.apk
+          subject-path: runtime-release-assets/${{ matrix.runtime }}/*.apk

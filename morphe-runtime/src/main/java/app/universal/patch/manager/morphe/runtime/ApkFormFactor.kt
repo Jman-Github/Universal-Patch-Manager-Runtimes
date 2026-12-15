@@ -6,6 +6,8 @@
 package app.universal.patch.manager.morphe.runtime
 
 import app.morphe.patcher.patch.FormFactor
+import app.universal.patch.manager.patcher.split.SplitApkPreparer
+import app.universal.patch.manager.patcher.split.SplitManifestInspector
 import com.reandroid.app.AndroidManifest
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlElement
@@ -13,9 +15,7 @@ import com.reandroid.arsc.value.DataType
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.io.InputStream
 import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
 
 /**
  * Reads which [FormFactor] an original app is built for, so that the patches offered for it can
@@ -25,6 +25,7 @@ import java.util.zip.ZipInputStream
  */
 object ApkFormFactor {
     private const val MANIFEST = "AndroidManifest.xml"
+    private val containerExtensions = setOf("apks", "apkm", "xapk", "zip")
 
     // android:required, absent from the public constants of ARSCLib.
     private const val ID_REQUIRED = 0x0101028e
@@ -37,6 +38,7 @@ object ApkFormFactor {
         "android.hardware.type.television",
     )
 
+    private const val ACTION_MAIN = "android.intent.action.MAIN"
     private const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
     private const val CATEGORY_LEANBACK_LAUNCHER = "android.intent.category.LEANBACK_LAUNCHER"
 
@@ -57,11 +59,21 @@ object ApkFormFactor {
     fun of(file: File): FormFactor {
         if (!file.isFile) throw FileNotFoundException("APK not found: $file")
 
-        return ZipFile(file).use { zip ->
-            val manifest = zip.getEntry(MANIFEST)?.let { zip.getInputStream(it).use(::load) }
-                ?: baseModuleManifest(zip)
-                ?: throw IOException("No base APK manifest found in: $file")
-            of(manifest)
+        try {
+            return ZipFile(file).use { zip ->
+                val root = zip.getEntry(MANIFEST)?.takeUnless { it.isDirectory }
+                val ext = file.extension.lowercase()
+                // A real APK owns its root manifest, including when staged without an extension.
+                // For declared containers use the same component set and unique base as the merger.
+                val entries = if (root != null && ext !in containerExtensions) emptySet() else
+                    SplitApkPreparer.resolveSplitApkEntryNames(zip, ext.takeIf { it in containerExtensions } ?: "apks")
+                val manifest = if (entries.isNotEmpty()) SplitManifestInspector.archiveBaseManifest(zip, entries)
+                    else root?.let { zip.getInputStream(it).use { input -> SplitManifestInspector.readManifest(input) } }
+                        ?: throw IOException("No base APK manifest found in: $file")
+                of(manifest)
+            }
+        } catch (error: IllegalArgumentException) {
+            throw IOException("Invalid APK manifest or split set in: $file", error)
         }
     }
 
@@ -82,29 +94,6 @@ object ApkFormFactor {
     }
 
     /**
-     * The manifest of the base module of a split archive. Module names differ between formats,
-     * so the base is the module whose manifest names no split, with `base.apk` tried first.
-     */
-    private fun baseModuleManifest(zip: ZipFile): AndroidManifestBlock? =
-        zip.entries().asSequence()
-            .filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
-            .sortedByDescending { it.name.substringAfterLast('/').equals("base.apk", ignoreCase = true) }
-            .firstNotNullOfOrNull { entry ->
-                zip.getInputStream(entry).use(::nestedManifest)?.takeUnless { it.isSplit }
-            }
-
-    /** The manifest of the APK streamed in [input], read without unpacking the module. */
-    private fun nestedManifest(input: InputStream): AndroidManifestBlock? {
-        val apk = ZipInputStream(input)
-        while (true) {
-            val entry = apk.nextEntry ?: return null
-            if (entry.name == MANIFEST) return load(apk)
-        }
-    }
-
-    private fun load(input: InputStream): AndroidManifestBlock = AndroidManifestBlock.load(input)
-
-    /**
      * Whether the app can be opened from the TV launcher and not from the phone one. Apps built for
      * both declare the two categories, and an app without a launcher entry says nothing either way.
      */
@@ -113,6 +102,9 @@ object ApkFormFactor {
         val categories = sequenceOf(AndroidManifest.TAG_activity, AndroidManifest.TAG_activity_alias)
             .flatMap { application.getElements(it).asSequence() }
             .flatMap { it.getElements(AndroidManifest.TAG_intent_filter).asSequence() }
+            .filter { filter ->
+                filter.getElements("action").asSequence().any { it.androidName() == ACTION_MAIN }
+            }
             .flatMap { it.getElements(AndroidManifest.TAG_category).asSequence() }
             .mapNotNull { it.androidName() }
             .toSet()
