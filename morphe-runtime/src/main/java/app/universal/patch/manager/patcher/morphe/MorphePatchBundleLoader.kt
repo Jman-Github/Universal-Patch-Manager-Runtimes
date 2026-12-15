@@ -98,23 +98,27 @@ object MorphePatchBundleLoader {
      * accepting a class loader; changing the thread context loader does not change its JAR parent.
      *
      * Code adapted from Morphe; see third-party/NOTICE.txt.
-     * https://github.com/MorpheApp/morphe-patcher/blob/v2.0.0/src/main/kotlin/app/morphe/patcher/patch/Patch.kt
+     * https://github.com/MorpheApp/morphe-patcher/blob/v2.9.0/src/main/kotlin/app/morphe/patcher/patch/Patch.kt
      */
     private fun loadJvmPatches(file: File): Map<File, Set<Patch>> {
         val loader = URLClassLoader(arrayOf(file.toURI().toURL()), Patch::class.java.classLoader)
         try {
-            val names = JarFile(file).use { jar ->
-                jar.entries().asSequence()
-                    .filter { it.name.endsWith(".class") && !it.name.startsWith("META-INF/versions/") }
-                    .map { it.name.removeSuffix(".class").replace('/', '.') }.toSet()
+            // The SDK reads the index first and calls this only for bundles without a usable index.
+            val classNames: (File) -> List<String> = { bundle ->
+                JarFile(bundle).use { jar ->
+                    jar.entries().asSequence()
+                        .filter { it.name.endsWith(".class") && !it.name.startsWith("META-INF/versions/") }
+                        .map { it.name.removeSuffix(".class").replace('/', '.') }.toList()
+                }
             }
             val companion = PatchLoader::class.java.getDeclaredField("Companion")
                 .apply { isAccessible = true }.get(null)
-            val discover = companion.javaClass.getDeclaredMethod("loadPatches", ClassLoader::class.java, Map::class.java)
-                .apply { isAccessible = true }
+            val discover = companion.javaClass.getDeclaredMethod(
+                "loadPatches", ClassLoader::class.java, Set::class.java, Function1::class.java
+            ).apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST")
             val patches = try {
-                discover.invoke(companion, loader, mapOf(file to names)) as Map<File, Set<Patch>>
+                discover.invoke(companion, loader, setOf(file), classNames) as Map<File, Set<Patch>>
             } catch (error: InvocationTargetException) {
                 throw error.targetException
             }

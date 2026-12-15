@@ -16,10 +16,10 @@ def inspect_runtime_payload(runtime_id, host_protocol, apk):
 
     with zipfile.ZipFile(apk) as archive:
         if runtime_id == "shared-support":
-            if host_protocol != 2:
-                raise ValueError("The bundled JVM requires Shared Support protocol 2")
+            if host_protocol != 3:
+                raise ValueError("The bundled JVM requires Shared Support protocol 3")
             required = ["assets/jvm/modules.xz", "assets/jvm/tools-patcher-core.jar"]
-            required += [f"assets/jvm/bionic-jdk-25.0.5.1-2/{abi}.zip.xz"
+            required += [f"assets/jvm/bionic-jdk-25.0.5.1-3/{abi}.zip.xz"
                          for abi in ("arm64-v8a", "armeabi-v7a", "x86_64")]
             required += [f"assets/jvm/{abi}.modules.delta.xz" for abi in ("armeabi-v7a", "x86_64")]
             missing = [path for path in required if not nonempty(archive, path)]

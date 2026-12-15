@@ -643,7 +643,7 @@ test("SDK updates in shared build files release only their engines", async () =>
     put("shared-support/build.gradle.kts", 'val jvm = "OpenJDK 25"\n');
     await check([save("perf(shared-support): package OpenJDK for Android")], ["shared-support"]);
 
-    put("build.gradle.kts", rootBuild(updatedCheck.replace("liberica-gpkg-2", "bionic-jdk-25.0.6-1")));
+    put("build.gradle.kts", rootBuild(updatedCheck.replace("liberica-gpkg-2", "bionic-jdk-25.0.5.1-3")));
     await check([save("fix(shared-support): update the JVM image version")], ["shared-support"]);
 
     put("build.gradle.kts", rootBuild(originalCheck).replace("allprojects {}", "allprojects { version = \"2\" }"));

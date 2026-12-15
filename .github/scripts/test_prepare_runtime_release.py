@@ -185,22 +185,25 @@ class ReleasePreparationTest(unittest.TestCase):
         metadata = json.loads((self.prepare()/"runtime-release.json").read_text())
         self.assertEqual((metadata["minHostProtocol"], metadata["maxHostProtocol"]), (1, 1))
 
-    def test_new_shared_jvm_is_not_advertised_to_protocol_one_managers(self):
+    def test_new_shared_jvm_is_not_advertised_to_older_launchers(self):
         self.configure("shared-support", "app.universal.patch.manager.support.runtime", "shared-support-plugin.apk")
         with zipfile.ZipFile(self.apk, "w") as apk:
             apk.writestr("assets/jvm/tools-patcher-core.jar", b"tools")
             apk.writestr("assets/jvm/modules.xz", b"modules")
             for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                apk.writestr(f"assets/jvm/bionic-jdk-25.0.5.1-2/{abi}.zip.xz", b"image")
+                apk.writestr(f"assets/jvm/bionic-jdk-25.0.5.1-3/{abi}.zip.xz", b"image")
                 if abi != "arm64-v8a":
                     apk.writestr(f"assets/jvm/{abi}.modules.delta.xz", b"delta")
+        self.upstream_value = '"OpenJDK 25.0.5.1-3" (Raw: "OpenJDK 25.0.5.1-3")'
         metadata = json.loads((self.prepare()/"runtime-release.json").read_text())
-        self.assertEqual(self.protocol, "2")
-        self.assertEqual((metadata["minHostProtocol"], metadata["maxHostProtocol"]), (2, 2))
-        # A stale APK built with the new images but the old protocol must never be published.
-        self.protocol = "1"
-        with self.assertRaisesRegex(ValueError, "Shared Support protocol 2"):
-            self.prepare()
+        self.assertEqual(metadata["upstreamVersion"], "OpenJDK 25.0.5.1-3")
+        self.assertEqual(self.protocol, "3")
+        self.assertEqual((metadata["minHostProtocol"], metadata["maxHostProtocol"]), (3, 3))
+        # A stale APK built with the new images but an older launcher protocol must never be published.
+        for old_protocol in ("1", "2"):
+            self.protocol = old_protocol
+            with self.assertRaisesRegex(ValueError, "Shared Support protocol 3"):
+                self.prepare()
 
     def test_nonbase_module_delta_must_be_present_and_nonempty(self):
         self.configure("shared-support", "app.universal.patch.manager.support.runtime", "shared-support-plugin.apk")
@@ -211,7 +214,7 @@ class ReleasePreparationTest(unittest.TestCase):
                         apk.writestr("assets/jvm/tools-patcher-core.jar", b"tools")
                         apk.writestr("assets/jvm/modules.xz", b"modules")
                         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                            apk.writestr(f"assets/jvm/bionic-jdk-25.0.5.1-2/{abi}.zip.xz", b"image")
+                            apk.writestr(f"assets/jvm/bionic-jdk-25.0.5.1-3/{abi}.zip.xz", b"image")
                             if abi != "arm64-v8a" and (abi != target or data is not None):
                                 apk.writestr(f"assets/jvm/{abi}.modules.delta.xz", data if abi == target else b"delta")
                     with self.assertRaisesRegex(ValueError, target):
@@ -224,7 +227,7 @@ class ReleasePreparationTest(unittest.TestCase):
             apk.writestr("assets/jvm/tools-patcher-core.jar", b"tools")
             apk.writestr("assets/jvm/modules.xz", b"modules")
             for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
-                apk.writestr(f"assets/jvm/bionic-jdk-25.0.5.1-2/{abi}.zip.xz", b"" if abi == "arm64-v8a" else b"image")
+                apk.writestr(f"assets/jvm/bionic-jdk-25.0.5.1-3/{abi}.zip.xz", b"" if abi == "arm64-v8a" else b"image")
         with self.assertRaisesRegex(ValueError, "support payload"):
             self.prepare()
         self.assertFalse((self.root/"runtime-release-assets").exists())

@@ -428,6 +428,7 @@ object MorpheRuntimeEntry {
             val row = linkedMapOf(
                 "packageName" to compatibility.packageName,
                 "formFactor" to compatibility.formFactor?.name,
+                "signatures" to compatibility.signatures?.sorted(),
                 "versions" to versions,
                 "experimentalVersions" to experimentalVersions,
                 "versionCodes" to versionCodes

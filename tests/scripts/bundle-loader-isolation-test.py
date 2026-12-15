@@ -77,7 +77,8 @@ public class Fixture {{
 """
 
 
-with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=args.gradle_user_home) as temporary:
+(ROOT / "build").mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=ROOT / "build") as temporary:
     work = Path(temporary)
     harness = ROOT / "tests/fixtures/bundle-loader/IsolatedBundles.java"
     subprocess.run([str(JAVAC), "--release", "17", "-d", str(work), str(harness)], check=True, timeout=30)
@@ -111,8 +112,20 @@ with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=args.gradle
                 jar.writestr("broken/Invalid.class", b"not a class")
             output = current / "overrides"
             compile_loader(root / source, core, output)
-            print(f"Checking {root.name}/{name}", flush=True)
-            # Only the harness is on -cp. The SDK must be reached through the isolated engine loader.
-            subprocess.run([str(JAVA), "-cp", str(work), "IsolatedBundles",
-                            str(output), str(core), loader, sdk + ".Patch", str(bundle), str(broken)],
-                           check=True, timeout=45)
+            cases = [("legacy", bundle)]
+            if name == "morphe":
+                indexed = current / "indexed.jar"
+                with zipfile.ZipFile(bundle) as original, zipfile.ZipFile(indexed, "w") as jar:
+                    for entry in original.namelist():
+                        jar.writestr(entry, original.read(entry))
+                    jar.writestr("META-INF/morphe/patch-classes",
+                                 "version=1\nmax-class-file-version=61\nfixture.Fixture\n")
+                    # A full scan would try to load this class and fail.
+                    jar.writestr("unlisted/Invalid.class", b"not a class")
+                cases.append(("indexed", indexed))
+            for kind, patches in cases:
+                print(f"Checking {root.name}/{name} ({kind})", flush=True)
+                # Only the harness is on -cp. The SDK must be reached through the isolated engine loader.
+                subprocess.run([str(JAVA), "-cp", str(work), "IsolatedBundles",
+                                str(output), str(core), loader, sdk + ".Patch", str(patches), str(broken)],
+                               check=True, timeout=45)

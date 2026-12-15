@@ -13,7 +13,9 @@ import tomllib
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-MORPHE_VERSION = tomllib.loads((ROOT / "gradle/libs.versions.toml").read_text(encoding="utf-8"))["versions"]["morphe-patcher"]
+catalog = tomllib.loads((ROOT / "gradle/libs.versions.toml").read_text(encoding="utf-8"))
+MORPHE_VERSION = catalog["versions"]["morphe-patcher"]
+MORPHE_GROUP = catalog["libraries"]["morphe-patcher"]["group"]
 transform = (ROOT / "buildSrc/src/main/kotlin/PatcherClassMergerCompatTransform.kt").read_text(encoding="utf-8")
 assert f'"morphe-patcher-{MORPHE_VERSION}.jar"' in transform, "Current Morphe SDK bypasses the merger compatibility fix"
 CACHE = Path(os.environ.get("GRADLE_USER_HOME", ROOT / ".gradle-user-home")) / "caches/modules-2/files-2.1"
@@ -23,7 +25,7 @@ JAVAC = JAVA_BIN / "javac.exe"
 
 
 def artifact(group, name, version, extension="jar"):
-    if group == "app.morphe" and name == "morphe-patcher" and os.environ.get("MORPHE_PATCHER_JAR"):
+    if group == MORPHE_GROUP and name == "morphe-patcher" and os.environ.get("MORPHE_PATCHER_JAR"):
         return Path(os.environ["MORPHE_PATCHER_JAR"])
     matches = list((CACHE / group / name / version).glob(f"*/*.{extension}"))
     if not matches:
@@ -37,9 +39,9 @@ def check_changed(before, after, expected):
     assert changed == [expected], changed
 
 
-compiler = [artifact("org.jetbrains.kotlin", name, "2.4.10") for name in (
+compiler = [artifact("org.jetbrains.kotlin", name, catalog["versions"]["kotlin"]) for name in (
     "kotlin-compiler-embeddable", "kotlin-stdlib", "kotlin-reflect", "kotlin-script-runtime")]
-compiler += [artifact("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.10.2"),
+compiler += [artifact("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", catalog["versions"]["coroutines"]),
              artifact("org.jetbrains", "annotations", "13.0")]
 asm = [artifact("org.ow2.asm", name, "9.9.1") for name in ("asm", "asm-tree")]
 classpath = lambda paths: os.pathsep.join(map(str, paths))
@@ -66,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix="extension-member-merge-", dir=ROOT / "b
     subprocess.run([str(JAVAC), "--release", "17", "-cp", fix_cp, "-d", str(fix), str(runner)], check=True)
     template = (ROOT / "tests/fixtures/class-merger/ExtensionMembers.java").read_text()
     for module, group, name, version, patcher, extension in (
-        ("upm-patcher-core", "app.morphe", "morphe-patcher", MORPHE_VERSION, "app.morphe.patcher", "jar"),
+        ("upm-patcher-core", MORPHE_GROUP, "morphe-patcher", MORPHE_VERSION, "app.morphe.patcher", "jar"),
         ("revanced21-patcher-core", "app.revanced", "revanced-patcher", "21.1.0-dev.5", "app.revanced.patcher", "jar"),
         ("revanced22-patcher-core", "app.revanced", "patcher-jvm", "22.0.2-dev.1", "app.revanced.patcher", "jar"),
         ("revanced22-patcher-core", "app.revanced", "patcher-android", "22.0.2-dev.1", "app.revanced.patcher", "aar"),

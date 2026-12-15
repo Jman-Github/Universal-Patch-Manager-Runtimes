@@ -48,7 +48,7 @@ subprojects {
                         if (project.name == "shared-support") {
                             check((zip.getEntry("assets/jvm/modules.xz")?.size ?: 0L) > 0) { "Missing or empty JVM module image" }
                             listOf("arm64-v8a", "armeabi-v7a", "x86_64").forEach { abi ->
-                                val image = "assets/jvm/bionic-jdk-25.0.5.1-2/$abi.zip.xz"
+                                val image = "assets/jvm/bionic-jdk-25.0.5.1-3/$abi.zip.xz"
                                 check((zip.getEntry(image)?.size ?: 0L) > 0) { "Missing or empty JVM image at $image" }
                                 if (abi != "arm64-v8a") {
                                     val delta = "assets/jvm/$abi.modules.delta.xz"

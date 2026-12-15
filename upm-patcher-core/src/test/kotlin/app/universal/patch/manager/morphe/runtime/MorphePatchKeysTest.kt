@@ -134,6 +134,17 @@ class MorphePatchKeysTest {
         }
     }
 
+    @Test fun certificatePinsStayWithTheirPackageInBridgeMetadata() {
+        val digest = "ab".repeat(32)
+        val model = patch(name = "Signed") {
+            compatibleWith(Compatibility(packageName = pkg, name = pkg, signatures = setOf(digest)))
+        }
+        val rows = MorpheRuntimeEntry.metadataFor(listOf(model)).single()["compatiblePackages"] as List<*>
+        val target = rows.single() as Map<*, *>
+        assertEquals(pkg, target["packageName"])
+        assertEquals(listOf(digest), target["signatures"])
+    }
+
     @Test fun anAnyVersionFallbackStillAllowsUnlistedVersions() {
         val compatibility = Compatibility(packageName = pkg, name = pkg,
             targets = listOf(AppTarget(version = "2"), AppTarget(version = null)))
