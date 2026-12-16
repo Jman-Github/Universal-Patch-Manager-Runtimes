@@ -2,6 +2,19 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+# [1.2.0](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.3...shared-support-v1.2.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **revanced-v21:** prevent null protobuf registry returns ([f0f2867](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/f0f2867f0ccf632ae781f988b17c0970fbcc4855))
+* **runtimes:** resolve Morphe patch variants and validate split APKs ([cb0ca5d](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/cb0ca5db081f0156395dcb6883b026bb96bd952a))
+
+
+### Features
+
+* **runtimes:** upgrade Morphe Patcher to 2.9.0 and embedded JDK to 25.0.5.1-3 ([2ccfdd4](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/2ccfdd4b601a77291de9d2ae58e41ed779675a59))
+
 ## [1.1.3](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/shared-support-v1.1.2...shared-support-v1.1.3) (2026-12-05)
 
 
