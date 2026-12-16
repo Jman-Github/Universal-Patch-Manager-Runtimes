@@ -114,28 +114,28 @@ object ReseamRuntimeEntry {
                     }
                 }
             }
-            val selectedSources = loaded.indices.filter { index ->
-                (loaded[index].config["patches"] as Collection<*>).isNotEmpty()
-            }.toSet()
-            val sourceIndexes = ReseamBundleSelection.select(
-                loaded.map { bundle -> bundle.response.patches.map { it.spec } }, selectedSources
-            )
-            val runtimeBundles = sourceIndexes.map(loaded::get)
-            val selected = runtimeBundles.flatMap { bundle ->
+            val selected = loaded.flatMapIndexed { source, bundle ->
                 val visible = bundle.response.patches.map { it.spec }.filterNot { it.hidden }
                     .associateBy(ReseamMetadata::label)
                 (bundle.config["patches"] as Iterable<*>).map { name ->
                     SelectedPatch(requireNotNull(visible[name]) {
                         "Selected Reseam patch is unavailable: " + name + ". Re-open patch selection."
-                    }, bundle.config)
+                    }, source)
                 }
             }.sortedBy { ReseamMetadata.label(it.spec) }
             require(selected.isNotEmpty()) { "No Reseam patches selected." }
             require(selected.map { it.reference }.distinct().size == selected.size) {
                 "The same Reseam bundle/patch ID is present in multiple selected sources."
             }
+            val sourceIndexes = ReseamBundleSelection.select(
+                loaded.map { bundle -> bundle.response.patches.map { it.spec } },
+                selected.groupBy({ it.source }, { it.spec })
+            )
+            val runtimeBundles = sourceIndexes.map(loaded::get)
+            logger.info("Reseam patch inputs: using ${runtimeBundles.size} of ${loaded.size} inspected bundles: " +
+                runtimeBundles.joinToString { it.response.bundles.single().name })
             val selectionOptions = selected.associate { item ->
-                val rawOptions = (item.config["options"] as? Map<*, *>)
+                val rawOptions = (loaded[item.source].config["options"] as? Map<*, *>)
                     ?.get(ReseamMetadata.label(item.spec)) as? Map<*, *> ?: emptyMap<Any, Any>()
                 val declarations = item.spec.options.associateBy { it.key }
                 item.reference to rawOptions.mapNotNull { (key, value) ->
@@ -301,7 +301,7 @@ object ReseamRuntimeEntry {
     }
 
     private data class LoadedBundle(val config: Map<*, *>, val response: InspectResponse)
-    private data class SelectedPatch(val spec: PatchSpec, val config: Map<*, *>) {
+    private data class SelectedPatch(val spec: PatchSpec, val source: Int) {
         val reference: String get() = spec.bundle + "/" + spec.id
     }
 

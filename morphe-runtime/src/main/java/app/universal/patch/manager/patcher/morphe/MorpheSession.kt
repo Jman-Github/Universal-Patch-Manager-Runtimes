@@ -3,8 +3,8 @@ package app.universal.patch.manager.patcher.morphe
 import app.universal.patch.manager.patcher.runtime.RuntimeDevice
 import app.morphe.patcher.Patcher
 import app.morphe.patcher.PatcherConfig
-import app.morphe.patcher.patch.Patch
 import app.morphe.patcher.patch.PatchResult
+import app.universal.patch.manager.morphe.runtime.MorphePatchSteps
 import app.universal.patch.manager.patcher.ProgressEvent
 import app.universal.patch.manager.patcher.StepId
 import app.universal.patch.manager.patcher.logger.Logger
@@ -24,7 +24,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.util.LinkedHashSet
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
@@ -32,8 +31,6 @@ import org.w3c.dom.Attr
 import org.w3c.dom.Element
 import kotlin.time.Duration
 import kotlin.time.measureTime
-
-internal typealias MorphePatchList = List<Patch>
 
 class MorpheSession(
     cacheDir: String,
@@ -63,102 +60,45 @@ class MorpheSession(
         )
     )
 
-    private suspend fun Patcher.applyPatchesVerbose(
-        selectedPatches: MorphePatchList,
-        preStarted: Set<Int> = emptySet()
-    ) {
-        if (selectedPatches.isEmpty()) return
-        val indexByPatch = selectedPatches.withIndex().associate { it.value to it.index }
-        val started = mutableSetOf<Int>()
-        started.addAll(preStarted)
-        val failedPatchIndexes = mutableSetOf<Int>()
+    private suspend fun executePatchesOnce(stepByPatch: MorphePatchSteps) {
+        checkCancelled()
+        logger.info("Merging integrations")
+        patcher += stepByPatch.keys
+
+        logger.info("Applying patches...")
+        if (stepByPatch.isEmpty()) return
+
+        // Morphe executes by name and may defer results until finalization.
+        val started = mutableSetOf<StepId.ExecutePatch>()
+        val failed = mutableSetOf<StepId.ExecutePatch>()
         var firstPatchFailure: Throwable? = null
-        var nextIndex = 0
 
-        fun startPatch(index: Int) {
+        patcher(onPatchExecuting = { patch ->
             checkCancelled()
-            if (!started.add(index)) return
-            onEvent(ProgressEvent.Started(StepId.ExecutePatch(index)))
-        }
-
-        startPatch(0)
-        this().collect { (patch, exception) ->
+            // The SDK also calls this for dependencies and again before a patch's finalizer.
+            val step = stepByPatch[patch]
+            if (step != null && started.add(step)) onEvent(ProgressEvent.Started(step))
+        }).collect { (patch, exception) ->
             checkCancelled()
-            val index = indexByPatch[patch] ?: return@collect
-
-            if (exception != null) {
-                fun recordFailure() {
-                    if (firstPatchFailure == null) {
-                        firstPatchFailure = exception
-                    }
-                    failedPatchIndexes += index
-                    onEvent(ProgressEvent.Failed(StepId.ExecutePatch(index), exception.toSafeRemoteError()))
-                    logger.error(
-                        "${patch.name} failed:\n" + exception.toSafeStackTraceString()
-                    )
-                }
-
-                if (index < nextIndex) {
-                    recordFailure()
-                    if (continueOnPatchError && !isLikelyFrameworkDecodeFailure(exception)) return@collect
-                    throw exception
-                }
-                while (nextIndex < index) {
-                    startPatch(nextIndex)
-                    onEvent(ProgressEvent.Completed(StepId.ExecutePatch(nextIndex)))
-                    logger.info("${selectedPatches[nextIndex].name} succeeded")
-                    nextIndex += 1
-                }
-                startPatch(index)
-                recordFailure()
-                if (continueOnPatchError && !isLikelyFrameworkDecodeFailure(exception)) {
-                    nextIndex = index + 1
-                    if (nextIndex < selectedPatches.size) {
-                        startPatch(nextIndex)
-                    }
-                    return@collect
-                }
-                throw exception
+            val step = stepByPatch[patch] ?: return@collect
+            if (exception == null) {
+                onEvent(ProgressEvent.Completed(step))
+                logger.info("${patch.name} succeeded")
+                return@collect
             }
 
-            if (index < nextIndex) return@collect
-            while (nextIndex < index) {
-                startPatch(nextIndex)
-                onEvent(ProgressEvent.Completed(StepId.ExecutePatch(nextIndex)))
-                logger.info("${selectedPatches[nextIndex].name} succeeded")
-                nextIndex += 1
-            }
-            startPatch(index)
-            onEvent(ProgressEvent.Completed(StepId.ExecutePatch(index)))
-            logger.info("${patch.name} succeeded")
-            nextIndex = index + 1
-            if (nextIndex < selectedPatches.size) {
-                startPatch(nextIndex)
-            }
+            if (firstPatchFailure == null) firstPatchFailure = exception
+            failed += step
+            onEvent(ProgressEvent.Failed(step, exception.toSafeRemoteError()))
+            logger.error("${patch.name} failed:\n" + exception.toSafeStackTraceString())
+            if (!continueOnPatchError || isLikelyFrameworkDecodeFailure(exception)) throw exception
         }
-        if (continueOnPatchError && failedPatchIndexes.size == selectedPatches.size) {
+        if (continueOnPatchError && failed.size == stepByPatch.size) {
             throw firstPatchFailure ?: IllegalStateException("All selected patches failed")
         }
     }
 
-    private suspend fun executePatchesOnce(orderedPatches: MorphePatchList) {
-        checkCancelled()
-        with(patcher) {
-            if (orderedPatches.isNotEmpty()) {
-                onEvent(ProgressEvent.Started(StepId.ExecutePatch(0)))
-            }
-            logger.info("Merging integrations")
-            this += LinkedHashSet(orderedPatches)
-
-            logger.info("Applying patches...")
-            applyPatchesVerbose(
-                orderedPatches,
-                preStarted = if (orderedPatches.isNotEmpty()) setOf(0) else emptySet()
-            )
-        }
-    }
-
-    private suspend fun executePatchesWithFrameworkRecovery(orderedPatches: MorphePatchList) {
+    private suspend fun executePatchesWithFrameworkRecovery(orderedPatches: MorphePatchSteps) {
         ensureFrameworkCacheIsValid()
         try {
             executePatchesOnce(orderedPatches)
@@ -338,7 +278,7 @@ class MorpheSession(
 
     suspend fun run(
         output: File,
-        loadSelectedPatches: suspend () -> MorphePatchList,
+        loadSelectedPatches: suspend () -> MorphePatchSteps,
         stripNativeLibs: Boolean,
         inputWasSplit: Boolean
     ) {
@@ -349,7 +289,7 @@ class MorpheSession(
         var patchTime = Duration.ZERO
         var compileTime = Duration.ZERO
         runStep(StepId.ExecutePatches, onEvent, checkCancelled) {
-            val orderedPatches = loadSelectedPatches().sortedBy { it.name }
+            val orderedPatches = loadSelectedPatches() // Already ordered by the manager's selection keys.
             java.util.logging.Logger.getLogger("").apply {
                 handlers.forEach {
                     it.close()

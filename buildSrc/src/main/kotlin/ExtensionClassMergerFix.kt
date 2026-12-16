@@ -26,13 +26,14 @@ import java.util.jar.JarOutputStream
 object ExtensionClassMergerFix {
     private const val CLASS_DEF = "com/android/tools/smali/dexlib2/iface/ClassDef"
     private const val MERGE_DESCRIPTOR = "(L$CLASS_DEF;L$CLASS_DEF;)L$CLASS_DEF;"
+    private const val PROTOBUF = "Lcom/google/protobuf/"
+    private const val V21_REGISTRY_MERGER = "app/universal/patch/manager/patcher/compat/V21RegistryMerger"
     private val entries = setOf(
         "app/morphe/patcher/util/ClassMerger.class",
         "app/revanced/patcher/util/ClassMerger.class"
     )
 
-    @JvmStatic
-    fun patchClass(bytes: ByteArray): ByteArray {
+    private fun patchClass(bytes: ByteArray, revancedV21: Boolean): ByteArray {
         val reader = ClassReader(bytes)
         val node = ClassNode()
         reader.accept(node, 0)
@@ -43,17 +44,17 @@ object ExtensionClassMergerFix {
             "addMissingMethods" to "getMethods"
         )) {
             val method = node.methods.single { it.name == methodName && it.desc == MERGE_DESCRIPTOR }
-            val receivers = method.instructions.toArray()
+            val memberReads = method.instructions.toArray()
                 .filterIsInstance<MethodInsnNode>()
                 .filter { it.owner == CLASS_DEF && it.name == getter && it.desc == "()Ljava/lang/Iterable;" }
-                .map { call ->
-                    var previous = call.previous
-                    while (previous != null && previous.opcode < 0) previous = previous.previous
-                    check(previous is VarInsnNode && previous.opcode == Opcodes.ALOAD) {
-                        "Unexpected receiver in $methodName; review SDK compatibility"
-                    }
-                    previous
+            val receivers = memberReads.map { call ->
+                var previous = call.previous
+                while (previous != null && previous.opcode < 0) previous = previous.previous
+                check(previous is VarInsnNode && previous.opcode == Opcodes.ALOAD) {
+                    "Unexpected receiver in $methodName; review SDK compatibility"
                 }
+                previous
+            }
             val slots = receivers.map { it.`var` }
             // Morphe hashes existing members before filtering; ReVanced's field
             // helper filters the first collection directly against the second.
@@ -63,14 +64,21 @@ object ExtensionClassMergerFix {
             }
             receivers[0].`var` = corrected[0]
             receivers[1].`var` = corrected[1]
-            // Morphe bundles repair the app's obfuscated protobuf API themselves.
-            // Importing extension protobuf members first changes fingerprint match counts
-            // and mixes incompatible obfuscated and unobfuscated method signatures.
+            if (revancedV21 && getter == "getMethods" && method.instructions.none {
+                    it is MethodInsnNode && it.owner == V21_REGISTRY_MERGER
+                }) {
+                val filter = InsnList()
+                filter.add(VarInsnNode(Opcodes.ALOAD, 1))
+                filter.add(MethodInsnNode(Opcodes.INVOKESTATIC, V21_REGISTRY_MERGER, "incomingMethods",
+                    "(Ljava/lang/Iterable;L$CLASS_DEF;)Ljava/lang/Iterable;", false))
+                method.instructions.insert(memberReads[corrected.indexOf(2)], filter)
+                method.maxStack++
+            }
             if (morphe && method.instructions.toArray().none {
-                    it is LdcInsnNode && it.cst == "Lcom/google/protobuf/"
+                    it is LdcInsnNode && it.cst == PROTOBUF
                 }) {
                 val guard = InsnList()
-                for (prefix in listOf("Lcom/google/protobuf/", "Lcom/google/protos/")) {
+                for (prefix in listOf(PROTOBUF, "Lcom/google/protos/")) {
                     val next = LabelNode()
                     guard.add(VarInsnNode(Opcodes.ALOAD, 1))
                     guard.add(MethodInsnNode(Opcodes.INVOKEINTERFACE, CLASS_DEF, "getType", "()Ljava/lang/String;", true))
@@ -123,6 +131,7 @@ object ExtensionClassMergerFix {
 
     @JvmStatic
     fun patchJar(input: File, output: File) {
+        val revancedV21 = input.name.startsWith("revanced-patcher-21.")
         JarFile(input).use { jar ->
             val present = entries.filter { jar.getJarEntry(it) != null }
             check(present.size == 1) { "Expected one patcher SDK merger class in ${input.name}" }
@@ -133,8 +142,9 @@ object ExtensionClassMergerFix {
                     result.putNextEntry(JarEntry(entry.name).apply { time = 0L })
                     if (!entry.isDirectory) {
                         jar.getInputStream(entry).use { stream ->
-                            if (entry.name in present) result.write(patchClass(stream.readBytes()))
-                            else stream.copyTo(result)
+                            if (entry.name in present) {
+                                result.write(patchClass(stream.readBytes(), revancedV21))
+                            } else stream.copyTo(result)
                         }
                     }
                     result.closeEntry()

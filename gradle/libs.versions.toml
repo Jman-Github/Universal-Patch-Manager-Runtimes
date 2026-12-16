@@ -4,10 +4,10 @@ serialization = "1.11.0"
 coroutines = "1.11.0"
 revanced-patcher = "21.1.0-dev.5"
 revanced-patcher-v22 = "22.0.2-dev.1"
-morphe-patcher = "2.8.2"
+morphe-patcher = "2.9.0"
 morphe-library = "1.4.0"
 # Commit hashes are not chronological versions; keep SDK transitives from overriding this pin.
-arsclib = { strictly = "e016e76dcc" }
+arsclib = { strictly = "07bc67108bf417ee768a0cb0ecc5eae3217d5dab" }
 kotlin = "2.4.10"
 android-gradle-plugin = "9.2.1"
 hidden-api-stub = "4.3.3"
@@ -23,9 +23,10 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 
 # Patcher
+revanced-v21-dexlib = { module = "com.android.tools.smali:smali-dexlib2", version = "3.0.9" }
 revanced-patcher = { group = "app.revanced", name = "revanced-patcher", version.ref = "revanced-patcher" }
 revanced-patcher-v22 = { group = "app.revanced", name = "patcher", version.ref = "revanced-patcher-v22" }
-morphe-patcher = { group = "app.morphe", name = "morphe-patcher", version.ref = "morphe-patcher" }
+morphe-patcher = { group = "io.github.morpheapp", name = "morphe-patcher", version.ref = "morphe-patcher" }
 morphe-library = { group = "app.morphe", name = "morphe-library", version.ref = "morphe-library" }
 arsclib = { module = "com.github.MorpheApp:ARSCLib", version.ref = "arsclib" }
 

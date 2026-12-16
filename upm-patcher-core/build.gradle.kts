@@ -18,10 +18,13 @@ kotlin {
         kotlin.include(
             "app/universal/patch/manager/morphe/runtime/MorpheRuntimeEntry.kt",
             "app/universal/patch/manager/morphe/runtime/ApkFormFactor.kt",
+            "app/universal/patch/manager/morphe/runtime/MorphePatchKeys.kt",
             "app/universal/patch/manager/morphe/runtime/MorpheRuntimeCallback.kt",
             "app/universal/patch/manager/patcher/morphe/MorpheSession.kt",
             "app/universal/patch/manager/patcher/morphe/MorphePatchBundleLoader.kt",
             "app/universal/patch/manager/patcher/split/SplitApkPreparer.kt",
+            "app/universal/patch/manager/patcher/split/SplitApkFiles.kt",
+            "app/universal/patch/manager/patcher/split/SplitManifestInspector.kt",
             "app/universal/patch/manager/patcher/split/Merger.kt",
             "app/universal/patch/manager/patcher/split/SplitDexCompression.kt",
             "app/universal/patch/manager/patcher/util/NativeLibStripper.kt",
@@ -34,6 +37,7 @@ kotlin {
 usePatcherClassMergerCompatibility()
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(libs.apksig)
     implementation(project(":jvm-host"))
     implementation(libs.morphe.patcher) {

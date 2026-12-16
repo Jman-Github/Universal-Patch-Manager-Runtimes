@@ -12,6 +12,7 @@ kotlin {
         kotlin.srcDir("../shared/runtime-plugin/src/main/java")
         kotlin.include(
             "app/universal/patch/manager/patcher/aapt/AaptSelector.kt",
+            "app/universal/patch/manager/patcher/compat/V21RegistryMerger.kt",
             "app/universal/patch/manager/patcher/runtime/FrameworkCacheResolver.kt",
             "app/universal/patch/manager/patcher/split/Merger.kt",
             "app/universal/patch/manager/patcher/split/SplitApkPreparer.kt",
@@ -34,6 +35,7 @@ dependencies {
     implementation(project(":jvm-host"))
     implementation("com.google.guava:guava:32.1.2-jre")
     implementation(libs.revanced.patcher)
+    compileOnly(libs.revanced.v21.dexlib)
     implementation("com.android.tools.build:apkzlib:8.5.2")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation(libs.kotlinx.coroutines.core)

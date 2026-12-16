@@ -17,7 +17,6 @@ import app.universal.patch.manager.patcher.toSafeStackTraceString
 import app.universal.patch.manager.patcher.logger.LogLevel
 import app.universal.patch.manager.patcher.logger.Logger
 import app.universal.patch.manager.patcher.morphe.MorphePatchBundleLoader
-import app.universal.patch.manager.patcher.morphe.MorphePatchList
 import app.universal.patch.manager.patcher.morphe.MorpheSession
 import app.universal.patch.manager.patcher.runtime.FrameworkCacheResolver
 import app.universal.patch.manager.patcher.runStep
@@ -69,7 +68,14 @@ object MorpheRuntimeEntry {
 
     @JvmStatic
     fun loadMetadataForBundle(bundlePath: String): List<Map<String, Any?>> =
-        MorphePatchBundleLoader.loadBundle(bundlePath).map(::patchToMap)
+        metadataFor(MorphePatchBundleLoader.loadBundle(bundlePath))
+
+    internal fun metadataFor(patches: Collection<Patch>): List<Map<String, Any?>> {
+        val keys = MorphePatchKeys(patches)
+        return keys.byId.map { (id, patch) ->
+            patchToMap(patch) + mapOf("selectionId" to id, "formerSelectionIds" to keys.formerIds.getValue(patch))
+        }
+    }
 
     @JvmStatic
     fun runPatcher(params: Map<String, Any?>, callback: MorpheRuntimeCallback): String? {
@@ -262,57 +268,35 @@ object MorpheRuntimeEntry {
                         )
                     }
                 )
-                val originalSplit = params["originalSplitArchive"] as? String
+                val originalSplit = (params["originalSplitArchive"] as? String)?.let(::File)
                 var obbDirectory: File? = null
                 var preparation: SplitApkPreparer.PreparationResult? = null
-                if (SplitApkPreparer.isSplitArchive(input)) {
-                    preparation = runStep(StepId.PrepareSplitApk, ::onEvent, ::throwIfCancelled) {
-                        prepareInput()
-                    }
-                }
-                var cachedSelectedPatches: MorphePatchList? = null
-                suspend fun loadSelectedPatches(): MorphePatchList {
+                var cachedSelectedPatches: MorphePatchSteps? = null
+                suspend fun loadSelectedPatches(): MorphePatchSteps {
                     cachedSelectedPatches?.let { return it }
 
                     return runCatching {
                         val activeConfigs = configs.filter { it.patches.isNotEmpty() }
-                        val allPatches = MorphePatchBundleLoader.patches(
-                            activeConfigs.map { it.bundlePath },
-                            packageName,
-                            logger
-                        )
-
-                        // A downloader can provide the actual APK after patch selection. Apply the same
-                        // narrowing as the manager before resolving either unique or duplicate patch names.
-                        val declaredForms = allPatches.values.asSequence().flatten()
-                            .flatMap { it.compatibility.orEmpty().asSequence() }
-                            .filter { it.packageName == packageName }.mapNotNull { it.formFactor }.toSet()
-                        val factor = if (declaredForms.size > 1) runCatching { ApkFormFactor.of(input) }.getOrNull() else null
-                        val selectedPatches = activeConfigs.flatMap { config ->
-                            val patches = allPatches[config.bundlePath].orEmpty().filter { patch ->
-                                patch.name in config.patches && (factor == null || patch.compatibility?.any { target ->
-                                    (target.packageName == null || target.packageName == packageName) &&
-                                        (target.formFactor == null || target.formFactor == factor)
-                                } != false)
-                            }.associateBy { it.name }
-
-                            val filteredOptions = config.options
-                                .filterKeys { key -> key is String && key in patches }
-                                .mapKeys { (key, _) -> key as String }
-                                .mapValues { (_, value) -> value as? Map<*, *> ?: emptyMap<Any, Any?>() }
-
-                            filteredOptions.forEach { (patchName, opts) ->
-                                val patchOptions = patches[patchName]?.options
-                                    ?: throw Exception("Patch with name $patchName does not exist.")
-
-                                opts.forEach { (key, value) ->
-                                    val keyString = key as? String ?: return@forEach
-                                    patchOptions[keyString] = value
-                                }
-                            }
-
-                            patches.values
+                        val allPatches = activeConfigs.distinctBy { it.bundlePath }.associate { config ->
+                            config.bundlePath to MorphePatchKeys(MorphePatchBundleLoader.loadBundle(config.bundlePath, logger))
                         }
+
+                        // A downloader can supply the APK later. Match the manager's per-source
+                        // narrowing before resolving the selected patch names.
+                        // https://github.com/MorpheApp/morphe-manager/commit/dee6b79f5e249a01082e261eb3fe9512122d274e
+                        val splittingBundles = allPatches.filterValues { it.hasMultipleBuilds(packageName) }.keys
+                        // Match Manager's base manifest even when a feature adds a launcher during merging.
+                        val apkFormFactor = if (splittingBundles.isEmpty()) null else
+                            ApkFormFactor.of(originalSplit ?: input)
+                        val pendingOptions = mutableMapOf<Patch, Map<String, Any?>>()
+                        val selectedPatches = activeConfigs.flatMap { config ->
+                            val factor = apkFormFactor?.takeIf { config.bundlePath in splittingBundles }
+                            val keys = allPatches.getValue(config.bundlePath).forInput(packageName, factor)
+                            val patches = keys.selected(config.patches)
+                            pendingOptions.putAll(keys.optionsFor(patches.values, config.options))
+                            // Keep a slot for each validated key until Manager indexes have been assigned.
+                            config.patches.associateWith(patches::get).entries
+                        }.inManagerStepOrder()
 
                         if (activeConfigs.isNotEmpty() && selectedPatches.isEmpty()) {
                             throw IllegalArgumentException(
@@ -320,15 +304,23 @@ object MorpheRuntimeEntry {
                             )
                         }
 
+                        pendingOptions.forEach { (patch, opts) ->
+                            opts.forEach { (key, value) -> patch.options[key] = value }
+                        }
                         selectedPatches
                     }.getOrThrow().also { cachedSelectedPatches = it }
                 }
 
-                runStep(StepId.LoadPatches, ::onEvent, ::throwIfCancelled) {
-                    loadSelectedPatches().size
-                }
-
                 try {
+                    if (SplitApkPreparer.isSplitArchive(input)) {
+                        runStep(StepId.PrepareSplitApk, ::onEvent, ::throwIfCancelled) {
+                            // Record ownership before runStep checks cancellation or reports completion.
+                            preparation = prepareInput()
+                        }
+                    }
+                    runStep(StepId.LoadPatches, ::onEvent, ::throwIfCancelled) {
+                        loadSelectedPatches().size
+                    }
                     val relatedBundleArchives = configs
                         .asSequence()
                         .filter { it.patches.isNotEmpty() }
@@ -339,7 +331,7 @@ object MorpheRuntimeEntry {
                         val obbFiles = if (originalSplit == null) preparedInput.obbFiles else {
                             val directory = java.nio.file.Files.createTempDirectory(File(cacheDir).toPath(), "obb-").toFile()
                             obbDirectory = directory
-                            SplitApkPreparer.extractObbFiles(File(originalSplit), directory, logger)
+                            SplitApkPreparer.extractObbFiles(originalSplit, directory, logger)
                         }
                         val selectedAaptPath = aaptPath
                         val frameworkCacheDir = FrameworkCacheResolver.resolve(
@@ -407,7 +399,7 @@ object MorpheRuntimeEntry {
         result["description"] = patch.description
         result["category"] = patch.category
         result["use"] = patch.default
-        result["compatiblePackages"] = patch.compatibility?.map { compatibility ->
+        result["compatiblePackages"] = patch.compatibility?.flatMap { compatibility ->
             val versions = compatibility.targets
                 .mapNotNull { it.version }
                 .toSet()
@@ -433,13 +425,18 @@ object MorpheRuntimeEntry {
                 .takeIf { it.isNotEmpty() }
                 ?.toList()
 
-            linkedMapOf(
+            val row = linkedMapOf(
                 "packageName" to compatibility.packageName,
                 "formFactor" to compatibility.formFactor?.name,
+                "signatures" to compatibility.signatures?.sorted(),
                 "versions" to versions,
                 "experimentalVersions" to experimentalVersions,
                 "versionCodes" to versionCodes
             )
+            // Named targets remain recommendations. A null-version target also accepts every other version/code.
+            if (versions != null && compatibility.targets.any { it.version == null })
+                listOf(row, row + mapOf("versions" to null, "experimentalVersions" to null, "versionCodes" to null))
+            else listOf(row)
         }
         val options = patch.options.values.map(::optionToMap)
         result["options"] = options.ifEmpty { null }
@@ -501,7 +498,7 @@ object MorpheRuntimeEntry {
         is Int -> value
         is Long -> value
         is Float -> value
-        is Double -> value.toFloat()
+        is Double -> value
         is Iterable<*> -> value.map(::normalizeValue)
         else -> value.toString()
     }

@@ -48,16 +48,15 @@ def compile_loader(source, core, output):
     ], check=True, timeout=90)
 
 
-def fixture_source(sdk, morphe):
-    patch = "Patch<?>" if morphe else "Patch"
+def fixture_source(sdk):
     return f"""package fixture;
 import {sdk}.*;
 import kotlin.Unit;
 public class Fixture {{
-    private static final {patch} dependency = PatchKt.resourcePatch(null, null, false, b -> Unit.INSTANCE);
-    public static final {patch} field = patch("Field fixture");
-    public static {patch} getSample() {{ return patch("Getter fixture"); }}
-    private static {patch} patch(String name) {{
+    private static final Patch dependency = PatchKt.resourcePatch(null, null, false, b -> Unit.INSTANCE);
+    public static final Patch field = patch("Field fixture");
+    public static Patch getSample() {{ return patch("Getter fixture"); }}
+    private static Patch patch(String name) {{
         if ("true".equals(System.getProperty("upm.fixture.failOnce"))) {{
             System.clearProperty("upm.fixture.failOnce");
             throw new IllegalStateException("fixture transient preload failure");
@@ -78,7 +77,8 @@ public class Fixture {{
 """
 
 
-with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=args.gradle_user_home) as temporary:
+(ROOT / "build").mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=ROOT / "build") as temporary:
     work = Path(temporary)
     harness = ROOT / "tests/fixtures/bundle-loader/IsolatedBundles.java"
     subprocess.run([str(JAVAC), "--release", "17", "-d", str(work), str(harness)], check=True, timeout=30)
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=args.gradle
             current = work / root.name / name
             current.mkdir(parents=True)
             fixture = current / "Fixture.java"
-            fixture.write_text(fixture_source(sdk, name == "morphe"), encoding="utf-8")
+            fixture.write_text(fixture_source(sdk), encoding="utf-8")
             subprocess.run([str(JAVAC), "--release", "17", "-cp", str(core), "-d", str(current), str(fixture)],
                            check=True, timeout=30)
             bundle = current / "patches.jar"
@@ -112,8 +112,20 @@ with tempfile.TemporaryDirectory(prefix="upm-bundle-isolation-", dir=args.gradle
                 jar.writestr("broken/Invalid.class", b"not a class")
             output = current / "overrides"
             compile_loader(root / source, core, output)
-            print(f"Checking {root.name}/{name}", flush=True)
-            # Only the harness is on -cp. The SDK must be reached through the isolated engine loader.
-            subprocess.run([str(JAVA), "-cp", str(work), "IsolatedBundles",
-                            str(output), str(core), loader, sdk + ".Patch", str(bundle), str(broken)],
-                           check=True, timeout=45)
+            cases = [("legacy", bundle)]
+            if name == "morphe":
+                indexed = current / "indexed.jar"
+                with zipfile.ZipFile(bundle) as original, zipfile.ZipFile(indexed, "w") as jar:
+                    for entry in original.namelist():
+                        jar.writestr(entry, original.read(entry))
+                    jar.writestr("META-INF/morphe/patch-classes",
+                                 "version=1\nmax-class-file-version=61\nfixture.Fixture\n")
+                    # A full scan would try to load this class and fail.
+                    jar.writestr("unlisted/Invalid.class", b"not a class")
+                cases.append(("indexed", indexed))
+            for kind, patches in cases:
+                print(f"Checking {root.name}/{name} ({kind})", flush=True)
+                # Only the harness is on -cp. The SDK must be reached through the isolated engine loader.
+                subprocess.run([str(JAVA), "-cp", str(work), "IsolatedBundles",
+                                str(output), str(core), loader, sdk + ".Patch", str(patches), str(broken)],
+                               check=True, timeout=45)
