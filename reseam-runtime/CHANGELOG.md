@@ -2,6 +2,14 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.0.14](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/reseam-v1.0.13...reseam-v1.0.14) (2026-12-16)
+
+
+### Bug Fixes
+
+* **reseam:** exclude unused bundles from patch runs ([e196ee2](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/e196ee2261ab055b25a162b38db19e8c98f13c13))
+* **runtimes:** resolve Morphe patch variants and validate split APKs ([cb0ca5d](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/cb0ca5db081f0156395dcb6883b026bb96bd952a))
+
 ## [1.0.13](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/reseam-v1.0.12...reseam-v1.0.13) (2026-12-05)
 
 
