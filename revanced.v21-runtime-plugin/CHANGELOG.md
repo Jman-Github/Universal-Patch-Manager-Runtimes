@@ -2,6 +2,14 @@
 
 Generated from Conventional Commits affecting this runtime.
 
+## [1.0.5](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/revanced-v21-v1.0.4...revanced-v21-v1.0.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* **revanced-v21:** prevent null protobuf registry returns ([f0f2867](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/f0f2867f0ccf632ae781f988b17c0970fbcc4855))
+* **runtimes:** resolve Morphe patch variants and validate split APKs ([cb0ca5d](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/commit/cb0ca5db081f0156395dcb6883b026bb96bd952a))
+
 ## [1.0.4](https://github.com/Jman-Github/Universal-Patch-Manager-Runtimes/compare/revanced-v21-v1.0.3...revanced-v21-v1.0.4) (2026-11-15)
 
 
